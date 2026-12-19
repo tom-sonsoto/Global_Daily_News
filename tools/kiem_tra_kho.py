@@ -52,7 +52,7 @@ def main(argv=None):
     ap.add_argument("--chi-tiet", action="store_true")
     args = ap.parse_args(argv)
 
-    van_de = kiem_tra()
+    van_de = kiem_tra(PDF_DIR, DATA_DIR)   # truyền tường minh: mặc định của kiem_tra() bị gắn lúc khai báo, test không đổi được
     if args.chi_tiet:
         pdfs = glob.glob(os.path.join(PDF_DIR, "*.pdf"))
         ngay = glob.glob(os.path.join(DATA_DIR, "20*.json"))
