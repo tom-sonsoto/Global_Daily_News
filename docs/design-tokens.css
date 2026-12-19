@@ -1,0 +1,258 @@
+/* ---------- Font tự lưu trữ: Inter / Noto Serif / JetBrains Mono ----------
+   Đây là hệ font của bản website trước khi thiết kế lại (commit c3c2b20),
+   nay nhúng ngay trong docs/ để không gọi mạng ngoài. Mỗi họ ba subset,
+   hợp lại phủ đủ toàn bộ dấu tiếng Việt. */
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/inter-vietnamese-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Noto Serif"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/noto-serif-vietnamese-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: "Noto Serif"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/noto-serif-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Noto Serif"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("fonts/noto-serif-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap;
+  src: url("fonts/jetbrains-mono-vietnamese-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1, U+01AF-01B0, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap;
+  src: url("fonts/jetbrains-mono-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap;
+  src: url("fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* ── Màu nền: giấy ấm của một ấn phẩm in ── */
+  --color-bg:               #FBFAF7;
+  --color-surface:          #FFFFFF;
+  --color-surface-alt:      #F5F3ED;
+  --color-surface-sunken:   #EDEAE1;
+  --color-border:           #E3DFD3;
+  --color-border-subtle:    #EFECE4;
+
+  --color-text-primary:     #14181F;
+  --color-text-secondary:   #4A5261;
+  --color-text-muted:       #646C7C;
+  --color-text-faint:       #666E7C;
+
+  /* ── Thương hiệu: navy sâu ── */
+  --color-brand:            #0C2340;
+  --color-brand-hover:      #16375C;
+  --color-brand-soft:       #E7ECF3;
+  --color-on-brand:         #FFFFFF;
+
+  /* ── Liên kết & tương tác ── */
+  --color-link:             #1B4F8A;
+  --color-link-hover:       #123A68;
+  --color-focus:            #1B4F8A;
+
+  /* ── Ngữ nghĩa: chỉ dùng khi thật sự có nghĩa ── */
+  --color-success:          #1F6F5C;
+  --color-warning:          #8A5A12;
+  --color-danger:           #9B2C2C;
+  --color-gold:             #A9822F;
+
+  /* ── Trạng thái dữ liệu (dải cảnh báo khi kho đã lâu chưa cập nhật) ──
+     Nền vàng nhạt + chữ nâu đậm, cùng tông với nhãn phiên sáng nhưng đậm hơn để đọc rõ. */
+  --color-stale-bg:         #FBF3E2;
+  --color-stale-line:       #E6D3A8;
+  --color-stale-ink:        #6B4913;   /* 8.6:1 trên --color-stale-bg */
+
+  /* ── Nhãn phiên trong "Lịch sử bản tin": buổi sáng = nâu mật ong, buổi chiều = xanh mòng két ──
+     Cặp màu đối lập ấm/lạnh, cùng tông xuất bản (không dùng traffic-light), tương phản ≥ 5:1. */
+  --color-pill-morning-ink:   #7A5B16;   /* 6.30:1 trên trắng */
+  --color-pill-morning-bg:    #F7EED2;
+  --color-pill-morning-line:  #E4D3A6;
+  --color-pill-afternoon-ink: #155E4B;   /* 7.68:1 trên trắng */
+  --color-pill-afternoon-bg:  #E1EFEA;
+  --color-pill-afternoon-line: #C4DFD6;
+  --color-mark:             #FBEFC4;
+  --color-mark-ink:         #14181F;
+
+  /* ── Bề mặt tương tác (vòng 13): viền đậm lên và nền nhấn khi trỏ chuột ── */
+  --color-border-card:      #E2E8F0;
+  --border-hover:           #CBD5E1;
+  --border-strong:          #94A3B8;
+  --color-fill-hover:       #F1F5F9;
+
+  /* ── Typography ── */
+  /* Hệ font khôi phục đúng bản trước redesign (commit c3c2b20) */
+  --font-sans:  "Inter", "Geist", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: "Noto Serif", "Source Serif 4", "Iowan Old Style", Palatino, Georgia, "Times New Roman", serif;
+  --font-mono:  "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --text-2xs:  10px;
+  --text-xs:   11px;
+  --text-sm:   12px;
+  --text-base: 13px;
+  --text-md:   14px;
+  --text-lg:   15px;
+  --text-xl:   17px;
+  --text-2xl:  20px;
+  --text-3xl:  24px;
+  --text-4xl:  30px;
+  --text-5xl:  38px;
+  --text-6xl:  46px;
+
+  --leading-none:    1;
+  --leading-tight:   1.2;
+  --leading-snug:    1.32;
+  --leading-normal:  1.5;
+  --leading-relaxed: 1.62;
+  --leading-loose:   1.75;
+
+  --tracking-tighter: -0.025em;
+  --tracking-tight:   -0.014em;
+  --tracking-normal:  0;
+  --tracking-wide:    0.035em;
+  --tracking-wider:   0.08em;
+  --tracking-caps:    0.12em;
+
+  --weight-light:   300;
+  --weight-regular: 400;
+  --weight-medium:  500;
+  --weight-semi:    600;
+  --weight-bold:    700;
+
+  /* ── Spacing (4px base) ── */
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  20px;
+  --space-6:  24px;
+  --space-7:  28px;
+  --space-8:  32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-14: 56px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+
+  /* ── Radius: tiết chế ── */
+  --radius-xs:   3px;
+  --radius-sm:   4px;
+  --radius-md:   6px;
+  --radius-lg:   8px;
+  --radius-xl:   12px;
+  --radius-full: 999px;
+
+  /* ── Elevation: chỉ cho phần tử nổi ── */
+  --shadow-xs:  0 1px 2px rgba(20, 24, 31, 0.04);
+  --shadow-sm:  0 1px 3px rgba(20, 24, 31, 0.06), 0 1px 2px rgba(20, 24, 31, 0.04);
+  --shadow-md:  0 4px 12px rgba(20, 24, 31, 0.08), 0 1px 3px rgba(20, 24, 31, 0.05);
+  --shadow-lg:  0 16px 40px rgba(12, 35, 64, 0.14), 0 3px 8px rgba(12, 35, 64, 0.07);
+  --shadow-card-hover: 0 4px 12px rgba(15, 23, 42, 0.05);
+
+  /* ── Layout ── */
+  --container-max: 1440px;
+  --content-max:   812px;   /* cột chữ tối đa; đoạn văn tự giới hạn ở 66ch */
+  --sidebar-w:     240px;
+  --rail-w:        300px;
+  --gutter:        var(--space-12);
+  /* Song ngữ: số dòng tiêu đề lớn nhất của cặp VI/EN. biHtml() ghi đè giá trị này
+     cho từng tin (style inline), đây chỉ là mặc định để CSS không tham chiếu biến lạ. */
+  --bi-head-lines: 1;
+  --bar-h:         64px;
+  /* Chiều cao hai thanh dính (masthead + thanh tìm kiếm); JS cập nhật lại khi cần. */
+  --stack-h:       168px;
+
+  /* ── Z-index ── */
+  --z-base:    0;
+  --z-sticky:  30;
+  --z-header:  40;
+  --z-overlay: 50;
+  --z-modal:   60;
+
+  /* ── Motion ── */
+  --ease-out:    cubic-bezier(0.16, 0.84, 0.44, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast:    120ms;
+  --dur-base:    180ms;
+  --dur-slow:    280ms;
+}
+
+/* ---------- Dark mode: chỉ đổi giá trị token ---------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg:             #0E1319;
+    --color-surface:        #141A22;
+    --color-surface-alt:    #1A212B;
+    --color-surface-sunken: #1F2733;
+    --color-border:         #28313D;
+    --color-border-subtle:  #1E252F;
+
+    --color-text-primary:   #EDF0F4;
+    --color-text-secondary: #B3BCC9;
+    --color-text-muted:     #8D97A6;
+    --color-text-faint:     #97A1B0;
+
+    --color-brand:          #7CA3D6;
+    --color-brand-hover:    #9BBBE4;
+    --color-brand-soft:     #1B2634;
+    --color-on-brand:       #0E1319;
+
+    --color-border-card:    #2C3644;
+    --border-hover:         #3D4854;
+    --border-strong:        #5A6675;
+    --color-fill-hover:     #1E2836;
+
+    --color-link:           #8FB4E4;
+    --color-link-hover:     #B0CBF0;
+    --color-focus:          #8FB4E4;
+
+    --color-success:        #57C4A7;
+    --color-warning:        #E0AE63;
+    --color-danger:         #E58383;
+    --color-gold:           #D6B169;
+
+    /* Nhãn phiên: bản tối đảo lại — chữ sáng, nền tối cùng tông */
+    --color-pill-morning-ink:    #E8C77E;
+    --color-pill-morning-bg:     #2B2415;
+    --color-pill-morning-line:   #4A3D1E;
+    --color-pill-afternoon-ink:  #86D3BD;
+    --color-pill-afternoon-bg:   #14261F;
+    --color-pill-afternoon-line: #26443A;
+
+    /* Dải cảnh báo dữ liệu cũ: nền nâu vàng trầm, chữ sáng */
+    --color-stale-bg:        #2A2314;
+    --color-stale-line:      #4C4022;
+    --color-stale-ink:       #EBCE96;
+
+    --color-mark:           #463A15;
+    --color-mark-ink:       #F3EEDC;
+
+    --shadow-xs:  0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-sm:  0 1px 3px rgba(0, 0, 0, 0.5);
+    --shadow-md:  0 4px 12px rgba(0, 0, 0, 0.5);
+    --shadow-lg:  0 16px 40px rgba(0, 0, 0, 0.6);
+  }
+}

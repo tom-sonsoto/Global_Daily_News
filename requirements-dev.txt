@@ -1,0 +1,8 @@
+-r requirements.txt
+
+# Kiểm thử
+pytest>=8.0.0
+pyyaml>=6.0   # tests/test_workflows.py đọc cấu hình GitHub Actions
+pypdf>=3.17.0
+
+# Kiểm thử giao diện cần Node.js >= 18: node tests/frontend_test.js
