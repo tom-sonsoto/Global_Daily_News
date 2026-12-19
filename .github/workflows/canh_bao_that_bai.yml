@@ -1,0 +1,86 @@
+name: Bao dong khi quy trinh that bai
+
+# Trước đây pipeline tin tức hỏng (thiếu bản dịch, deploy Pages lỗi) mà không ai biết
+# cho tới khi mở trang web ra xem. Workflow này tự mở một Issue khi workflow tin tức
+# thất bại, và tự đóng Issue đó khi lần chạy sau thành công.
+# Không cần secret nào: dùng GITHUB_TOKEN sẵn có.
+on:
+  workflow_run:
+    workflows:
+      - "Bao cao tin tuc thi truong hang ngay"
+      - "Kiem thu (CI)"
+      - "Trien khai web khi docs thay doi"
+    types: [completed]
+
+permissions:
+  issues: write
+  actions: read
+
+jobs:
+  bao-dong:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bao dam co nhan theo doi
+        uses: actions/github-script@v7
+        with:
+          script: |
+            // Nhãn phải tồn tại trước khi tạo Issue, nếu không GitHub API trả 422.
+            try {
+              await github.rest.issues.createLabel({
+                ...context.repo, name: "canh-bao-tu-dong", color: "B60205",
+                description: "Issue do workflow tu mo khi quy trinh that bai",
+              });
+            } catch (e) {
+              if (e.status !== 422) throw e;   // 422 = nhãn đã có, bỏ qua
+            }
+
+      - name: Mo hoac dong Issue tuong ung
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const tenWorkflow = run.name;
+            const thanhCong = run.conclusion === "success";
+            const nhan = "canh-bao-tu-dong";
+            // Mỗi workflow có đúng một Issue theo dõi, tìm theo tiêu đề cố định.
+            const tieuDe = `[Tự động] Quy trình "${tenWorkflow}" đang lỗi`;
+
+            const timIssue = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", labels: nhan, per_page: 100,
+            });
+            const daCo = timIssue.data.find((i) => i.title === tieuDe);
+
+            if (!thanhCong) {
+              if (run.conclusion === "cancelled") return;   // huỷ tay thì không báo
+              const than = [
+                `Quy trình **${tenWorkflow}** vừa kết thúc với kết quả \`${run.conclusion}\`.`,
+                "",
+                `- Lần chạy: ${run.html_url}`,
+                `- Nhánh: \`${run.head_branch}\``,
+                `- Thời điểm: ${run.created_at}`,
+                "",
+                "### Cách xử lý nhanh",
+                "1. Mở log của lần chạy trên để xem bước nào đỏ.",
+                "2. Nếu là bản dịch: chạy lại workflow **Dich bu tieng Anh cho tin cu**.",
+                "3. Nếu là deploy Pages: chạy lại workflow **Trien khai web khi docs thay doi** (lỗi thường chỉ là tạm thời).",
+                "4. Sửa xong thì Issue này sẽ **tự đóng** ở lần chạy thành công kế tiếp.",
+              ].join("\n");
+
+              if (daCo) {
+                await github.rest.issues.createComment({ ...context.repo, issue_number: daCo.number, body: than });
+              } else {
+                const issue = await github.rest.issues.create({
+                  ...context.repo, title: tieuDe, body: than, labels: [nhan],
+                });
+                await github.rest.issues.createComment({
+                  ...context.repo, issue_number: issue.data.number,
+                  body: "Issue này do workflow tự mở; sẽ tự đóng khi quy trình chạy thành công trở lại.",
+                });
+              }
+            } else if (daCo) {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: daCo.number,
+                body: `✅ Đã chạy thành công trở lại: ${run.html_url} — tự đóng Issue.`,
+              });
+              await github.rest.issues.update({ ...context.repo, issue_number: daCo.number, state: "closed" });
+            }

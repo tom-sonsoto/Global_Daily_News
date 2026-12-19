@@ -1,0 +1,113 @@
+name: Xuat bu PDF tieng Anh / song ngu
+
+# Chay TAY khi can dung lai bao cao tieng Anh + song ngu cho cac ngay da co trong kho
+# (vi du sau khi sua bo cuc PDF). Khong lay tin moi, KHONG goi AI, chi doc docs/data/.
+on:
+  workflow_dispatch:
+    inputs:
+      tu_ngay:
+        description: "Tu ngay (YYYY-MM-DD, de trong = tu dau kho)"
+        required: false
+        default: ""
+      den_ngay:
+        description: "Den ngay (YYYY-MM-DD, de trong = den hom nay)"
+        required: false
+        default: ""
+      force:
+        description: "Dung lai ca file da co (true/false)"
+        required: false
+        default: "false"
+
+# Dung chung nhom voi workflow bao cao hang ngay de khong ghi docs/ cung luc
+concurrency:
+  group: daily-news
+  cancel-in-progress: false
+
+jobs:
+  xuat-bu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Cai dat Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cai dat thu vien he thong cho WeasyPrint + Font chu
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true" | sudo debconf-set-selections
+          sudo apt-get install -y \
+            libpango-1.0-0 libpangoft2-1.0-0 libpangocairo-1.0-0 \
+            ttf-mscorefonts-installer fonts-symbola
+          sudo fc-cache -f -v
+
+      # requirements-dev.txt gồm cả requirements.txt + pytest + pyyaml (tests/ cần).
+      - name: Cai dat thu vien Python
+        run: pip install -r requirements-dev.txt
+
+      - name: Kiem thu
+        run: python -m pytest -q tests/
+
+      - name: Xuat bu PDF
+        env:
+          GEMINI_API_KEY: "khong-can-cho-buoc-nay"   # pdf_report.py khong goi AI
+          TU_NGAY: ${{ inputs.tu_ngay }}
+          DEN_NGAY: ${{ inputs.den_ngay }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          CO=""
+          if [ -n "$TU_NGAY" ]; then CO="$CO --from $TU_NGAY"; fi
+          if [ -n "$DEN_NGAY" ]; then CO="$CO --to $DEN_NGAY"; fi
+          if [ "$FORCE" = "true" ]; then CO="$CO --force --lang vi,en,bilingual"; fi
+          python -u tools/backfill_pdfs.py $CO
+
+      - name: Luu PDF vao kho (commit docs/pdf + docs/data/index.json)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f docs/pdf docs/data
+          if git diff --cached --quiet; then
+            echo "Khong co thay doi nao de luu."
+          else
+            git commit -m "Xuat bu PDF tieng Anh / song ngu"
+            git pull --rebase origin ${{ github.ref_name }}
+            git push origin HEAD:${{ github.ref_name }}
+          fi
+
+  deploy-site:
+    needs: xuat-bu
+    if: always() && needs.xuat-bu.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout (ban moi nhat, da gom PDF vua xuat)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Cau hinh Pages
+        uses: actions/configure-pages@v5
+
+      - name: Dong goi thu muc docs
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+
+      - name: Trien khai len GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

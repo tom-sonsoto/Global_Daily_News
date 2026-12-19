@@ -1,0 +1,110 @@
+name: Don kho dinh ky (PDF cu + tin trung)
+
+# Bảo trì kho theo lịch: repo không phình ra vô hạn.
+#   - Gộp tin trùng nội dung (cùng bài xuất hiện ở cả hai phiên, hoặc CafeF/CafeBiz chép lại).
+#   - Giữ PDF của 60 ngày gần nhất, các file cũ hơn được ghi sổ vào docs/data/_pdf_luu_tru.json
+#     rồi xoá khỏi Git. Nếu cần lại PDF cũ: chạy "Xuat bu PDF" (xuat_bu_pdf.yml) để dựng lại từ
+#     docs/data — dữ liệu bản tin KHÔNG bị xoá, chỉ file PDF cũ bị dọn.
+on:
+  schedule:
+    - cron: "0 3 * * 1"        # 03:00 UTC thứ Hai (10:00 giờ VN)
+  workflow_dispatch:
+    inputs:
+      giu_ngay:
+        description: "Số ngày giữ PDF trong docs/pdf"
+        required: false
+        default: "60"
+
+concurrency:
+  group: pages          # dùng chung nhóm với workflow deploy để không deploy chồng nhau
+  cancel-in-progress: false
+
+jobs:
+  don-kho:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pages: write           # deploy lại web sau khi dọn kho
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy1.outputs.page_url }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Cai dat Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # requirements-dev.txt gồm cả requirements.txt + pytest + pyyaml (tests/ cần).
+      # Chỉ cài requirements.txt rồi chạy pytest sẽ chết với "No module named pytest".
+      - name: Cai dat thu vien Python
+        run: pip install -r requirements-dev.txt
+
+      - name: Kiem thu truoc khi dọn (không sửa gì khi test đỏ)
+        run: python -m pytest -q tests/
+
+      # THỨ TỰ QUAN TRỌNG: lưu trữ lên Release TRƯỚC, xoá khỏi Git SAU.
+      # Nhờ vậy không bao giờ có ngày nào mất PDF mà không có bản lưu trữ.
+      - name: Dua PDF sap bi don len GitHub Release (kho lanh)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GIU_NGAY: ${{ github.event.inputs.giu_ngay || '60' }}
+        run: |
+          # Đánh dấu những ngày sẽ bị dọn vào sổ, để bước lưu trữ biết cần đưa file nào lên
+          python -u -m tools.don_kho --danh-dau-se-don --giu-ngay "${GIU_NGAY:-60}"
+          python -u -m tools.kho_lanh --luu-tru
+          python -u -m tools.kho_lanh --kiem-tra-link
+
+      - name: Gom tin trung + don PDF cu
+        env:
+          GIU_NGAY: ${{ github.event.inputs.giu_ngay || '60' }}
+        run: |
+          python -u -m tools.don_kho --khu-trung-tin --ca-muc
+          python -u -m tools.don_kho --don-pdf --giu-ngay "${GIU_NGAY:-60}"
+
+      - name: Soat lai chat luong kho sau khi don
+        run: python -m tools.soat_du_lieu --nghiem-khac
+
+      - name: Luu thay doi
+        id: luu
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A docs/data docs/pdf
+          if git diff --cached --quiet; then
+            echo "Kho da gon, khong co gi de luu."
+            echo "co_thay_doi=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Don kho: gop tin trung + giu PDF $(date -u +%Y-%m-%d)"
+            git pull --rebase origin ${{ github.ref_name }}
+            git push origin HEAD:${{ github.ref_name }}
+            echo "co_thay_doi=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Push bằng GITHUB_TOKEN không kích hoạt workflow deploy (GitHub chặn vòng lặp),
+      # nên phải tự deploy ngay tại đây.
+      - name: Dong goi lai trang web
+        if: steps.luu.outputs.co_thay_doi == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+
+      # GitHub đôi khi báo "No artifacts named github-pages were found" ngay sau khi
+      # upload (artifact chưa kịp hiện), nên thử lại một lần.
+      - name: Trien khai len GitHub Pages
+        if: steps.luu.outputs.co_thay_doi == 'true'
+        id: deploy1
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Cho goi trang hien ra
+        if: steps.luu.outputs.co_thay_doi == 'true' && steps.deploy1.outcome == 'failure'
+        run: sleep 20
+
+      - name: Trien khai len GitHub Pages (thu lai)
+        if: steps.luu.outputs.co_thay_doi == 'true' && steps.deploy1.outcome == 'failure'
+        uses: actions/deploy-pages@v4

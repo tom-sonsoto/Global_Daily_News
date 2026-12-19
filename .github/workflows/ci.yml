@@ -1,0 +1,60 @@
+name: Kiem thu (CI)
+
+# Chạy trên MỌI pull request + mọi lần đẩy lên main, TRƯỚC khi merge.
+# Mục đích: không cho ba loại lỗi đã từng xảy ra lọt vào main —
+#   1. test giao diện vỡ mà không ai biết (trước đây CI chỉ chạy pytest),
+#   2. bản tin thiếu bản dịch tiếng Anh hoặc còn tiếng Việt trong bản EN,
+#   3. trang web lọt mã màu viết cứng ra ngoài design-tokens.css.
+on:
+  pull_request: {}
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kiem-thu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Cai dat Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cai dat Node (cho kiem thu giao dien)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Cai dat thu vien he thong cho WeasyPrint
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpango-1.0-0 libpangoft2-1.0-0 libpangocairo-1.0-0 >/dev/null
+
+      - name: Cai dat thu vien Python
+        run: pip install -r requirements-dev.txt
+
+      # ---- 1. Kiểm thử giao diện: chạy trên CI, không chỉ trên máy cá nhân ----
+      - name: Kiem thu giao dien (docs/index.html)
+        run: node tests/frontend_test.js
+
+      # ---- 2. Kiểm thử Python: PDF, kho lưu trữ, quy trình, soát dữ liệu ----
+      - name: Kiem thu Python
+        run: python -m pytest -q tests/
+
+      # ---- 3. Soát chất lượng kho thật (thiếu bản dịch, câu lỗi API, còn tiếng Việt) ----
+      - name: Soat chat luong kho ban tin
+        run: python -m tools.soat_du_lieu --nghiem-khac
+
+      # ---- 4. Kho phải gọn: số file PDF và dung lượng không được vượt ngưỡng ----
+      - name: Kiem tra kho gon
+        run: python -m tools.kiem_tra_kho

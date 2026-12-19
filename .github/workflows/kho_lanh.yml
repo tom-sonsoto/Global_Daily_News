@@ -1,0 +1,114 @@
+name: Luu tru PDF cu (kho lanh)
+
+# Trước khi dọn PDF khỏi Git, đưa chúng lên GitHub Release theo tháng (pdf-YYYY-MM).
+# Nhờ vậy độc giả mở ngày cũ vẫn tải được báo cáo — nút trên web ghi **Lưu trữ** thay vì
+# "Chưa có bản PDF", và repo chính vẫn nhẹ.
+#
+# Workflow này là BƯỚC ĐI TRƯỚC của quy trình dọn kho: don_kho.yml gọi nó trước khi xoá file,
+# nên không bao giờ có chuyện xoá trước rồi mất file.
+on:
+  workflow_dispatch:
+    inputs:
+      chi_ghi_so:
+        description: "Chỉ ghi sổ, không upload (dùng khi asset đã có trên Release)"
+        type: boolean
+        default: false
+  workflow_call: {}
+
+concurrency:
+  group: pages          # dùng chung nhóm với workflow deploy để không deploy chồng nhau
+  cancel-in-progress: false
+
+jobs:
+  luu-tru:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write        # tạo Release + upload asset + commit sổ
+      pages: write           # deploy lại web để độc giả thấy ngay
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy1.outputs.page_url }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # cần lịch sử để khôi phục file PDF đã bị dọn
+
+      - name: Cai dat Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cai dat thu vien he thong cho WeasyPrint
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpango-1.0-0 libpangoft2-1.0-0 libpangocairo-1.0-0 >/dev/null
+
+      - name: Cai dat thu vien Python
+        run: pip install -r requirements.txt
+
+      - name: Kiem thu truoc khi luu tru
+        run: pip install -q pytest && python -m pytest -q tests/ -k "kho_lanh or don_kho or kiem_tra_kho"
+
+      - name: Khoi phuc PDF cu tu lich su Git (neu file da bi don)
+        run: python -u -m tools.khoi_phuc_pdf
+
+      - name: Dua PDF cu len Release + ghi so
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ inputs.chi_ghi_so }}" = "true" ]; then
+            python -u -m tools.kho_lanh --luu-tru --chi-ghi-so
+          else
+            python -u -m tools.kho_lanh --luu-tru
+          fi
+
+      - name: Kiem chung link tai that su song
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -u -m tools.kho_lanh --kiem-tra-link
+
+      - name: Luu so kho lanh
+        id: luu
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/_pdf_luu_tru.json
+          if git diff --cached --quiet; then
+            echo "So kho lanh khong doi."
+            echo "co_thay_doi=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Cap nhat so kho lanh PDF $(date -u +%Y-%m-%d)"
+            git pull --rebase origin ${{ github.ref_name }}
+            git push origin HEAD:${{ github.ref_name }}
+            echo "co_thay_doi=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Push bằng GITHUB_TOKEN KHÔNG kích hoạt workflow "Trien khai web khi docs thay doi"
+      # (GitHub chặn vòng lặp workflow), nên phải tự deploy ở đây — nếu không, sổ kho lạnh
+      # đã đổi trên main mà trang web vẫn phục vụ bản cũ (sự cố 08/12).
+      - name: Dong goi lai trang web
+        if: steps.luu.outputs.co_thay_doi == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+
+      # GitHub đôi khi báo "No artifacts named github-pages were found" ngay sau khi
+      # upload (artifact chưa kịp hiện), nên thử lại một lần.
+      - name: Trien khai len GitHub Pages
+        if: steps.luu.outputs.co_thay_doi == 'true'
+        id: deploy1
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Cho goi trang hien ra
+        if: steps.luu.outputs.co_thay_doi == 'true' && steps.deploy1.outcome == 'failure'
+        run: sleep 20
+
+      - name: Trien khai len GitHub Pages (thu lai)
+        if: steps.luu.outputs.co_thay_doi == 'true' && steps.deploy1.outcome == 'failure'
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,71 @@
+name: Trien khai web khi docs thay doi
+
+# Moi khi main thay doi (sua bo cuc, sua PDF da phat hanh, merge PR...)
+# thi day lai thu muc docs len GitHub Pages — khong lay tin moi, khong goi AI.
+# Chi upload lai docs/, nen chay lai bao nhieu lan cung khong ton kem gi.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+  # Lưới an toàn: commit do bot đẩy lên (GITHUB_TOKEN) KHÔNG kích hoạt workflow push
+  # (GitHub chặn vòng lặp workflow). Deploy lại mỗi ngày để nếu có lần nào bị lỡ,
+  # trang web vẫn tự cập nhật trong vòng 24 giờ. Chỉ upload lại docs/, không tốn gì.
+  schedule:
+    - cron: "0 4 * * *"        # 04:00 UTC = 11:00 giờ VN
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy-site:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cau hinh Pages
+        uses: actions/configure-pages@v5
+
+      - name: Dong goi thu muc docs
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+          # (docs/ gồm index.html + data/ + pdf/, đúng thư mục Pages đang phục vụ)
+
+      # GitHub đôi khi báo "No artifacts named github-pages were found" ngay sau khi
+      # upload xong (artifact chưa kịp hiện), dù gói đã có trong run. Thử lại vài lần
+      # để workflow tự phục hồi thay vì để trang cũ trên Pages.
+      - name: Trien khai len GitHub Pages (lan 1)
+        id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Cho artifact hien ra
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 20
+
+      - name: Trien khai len GitHub Pages (thu lai)
+        id: deployment2
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      - name: Cho artifact hien ra (lan 2)
+        if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
+        run: sleep 40
+
+      - name: Trien khai len GitHub Pages (thu lai lan cuoi)
+        id: deployment3
+        if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+
+      - name: Ghi lai URL trang
+        run: echo "page_url=${{ steps.deployment.outputs.page_url || steps.deployment2.outputs.page_url || steps.deployment3.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
