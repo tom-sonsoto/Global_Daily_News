@@ -293,6 +293,8 @@ def test_tao_bo_pdf_ten_tuy_chinh(tmp_path):
 def test_du_lieu_that_trong_repo_van_xuat_duoc(tmp_path):
     """Ngày thật trong kho của dự án phải xuất được cả 3 bản (bảo vệ dữ liệu thật)."""
     thu_muc = os.path.join(GOC, "docs", "data")
+    if not os.path.isdir(thu_muc):
+        pytest.skip("Repo mới chưa có docs/data (chưa chạy lần nào)")
     cac_ngay = sorted(f[:-5] for f in os.listdir(thu_muc) if re.match(r"^\d{4}-\d{2}-\d{2}\.json$", f))
     if not cac_ngay:
         pytest.skip("Kho dữ liệu trống")
