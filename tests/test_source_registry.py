@@ -26,13 +26,19 @@ def test_cau_hinh_that_hop_le():
     assert len({n.source_id for n in nguon}) == len(nguon)
 
 
-def test_moi_nguon_uae_deu_tat_va_khong_co_endpoint_tu_che():
+def test_nguon_uae_chi_bat_khi_co_endpoint_do_nguoi_dung_cung_cap_va_khong_tu_che():
     uae = [n for n in sr.tai_nguon() if n.market == "UAE"]
     assert len(uae) >= 10
+    # Chỉ hai nguồn người dùng cung cấp endpoint (19/12/2026) được bật; mọi nguồn UAE khác phải tắt và để trống endpoint
+    DUOC_BAT = {"uae_gulf_news", "uae_khaleej_times"}
     for n in uae:
-        assert n.enabled is False, n.source_id
-        assert n.trang_thai({}) == sr.DISABLED
-        assert not n.api_endpoint, f"{n.source_id}: endpoint UAE chưa được xác minh, phải để trống"
+        if n.source_id in DUOC_BAT:
+            assert n.enabled and n.trang_thai({}) == sr.ACTIVE and n.api_endpoint.startswith("https://")
+            assert n.params["verified"] is False
+        else:
+            assert n.enabled is False, n.source_id
+            assert n.trang_thai({}) == sr.DISABLED
+            assert not n.api_endpoint, f"{n.source_id}: endpoint UAE chưa được xác minh, phải để trống"
     gn = next(n for n in uae if n.source_id == "uae_google_news")
     assert gn.params["verified"] is False and len(gn.queries) == 16
 

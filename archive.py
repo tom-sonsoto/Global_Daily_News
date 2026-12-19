@@ -58,6 +58,7 @@ CAC_MUC = [
     ("trong-nuoc", "Trong nước", "Điểm tin vĩ mô & doanh nghiệp"),
     ("cafef", "Trong nước", "Timeline CafeF: nhịp đập thị trường"),
     ("cafebiz", "Trong nước", "Timeline CafeBiz: tin tài chính đã lọc"),
+    ("uae-news", "Quốc tế", "Tin nổi bật UAE (Gulf News, Khaleej Times)"),
     ("quoc-te", "Quốc tế", "Điểm tin vĩ mô toàn cầu"),
     ("mediastack", "Quốc tế", "Dữ liệu tài chính toàn cầu (Mediastack)"),
 ]
@@ -114,6 +115,15 @@ def _dau_tien(row, cac_cot):
     return ""
 
 
+# Cột tuỳ chọn của bảng nguồn UAE -> trường bổ sung của tin (không đụng tới các trường cũ)
+_COT_PHU = [
+    ("Tiêu đề EN", "title_en"), ("Tóm tắt EN", "summary_en"), ("Story ID", "story_id"), ("Tác giả", "author"),
+    ("Giờ đăng ISO", "published_at"), ("Liên quan", "related_json"), ("Thị trường", "market"),
+    ("Quyền nội dung", "content_rights"), ("Link suy ra", "link_suy_ra"), ("Loại nguồn", "source_type"),
+    ("Cơ sở giờ", "time_basis"), ("Nguồn báo", "source"),
+]
+
+
 def _chuan_hoa(df, cot_tieu_de, cot_tom_tat, tach_nguon=False, nguon_mac_dinh=""):
     """Đưa 1 bảng (DataFrame) về danh sách tin có cấu trúc thống nhất."""
     if df is None or len(df) == 0:
@@ -137,6 +147,23 @@ def _chuan_hoa(df, cot_tieu_de, cot_tom_tat, tach_nguon=False, nguon_mac_dinh=""
             "summary": tom_tat,
             "link": _s(row.get("Link")),
         }
+        for cot, truong in _COT_PHU:          # cột tuỳ chọn (chỉ nguồn UAE có); bảng cũ không có thì bỏ qua
+            v = _s(row.get(cot))
+            if not v:
+                continue
+            if truong == "related_json":
+                try:
+                    lq = json.loads(v)
+                except ValueError:
+                    continue
+                if isinstance(lq.get("articles"), list) and lq["articles"]:
+                    tin["related_articles"] = lq["articles"]
+                if isinstance(lq.get("ids"), list) and lq["ids"]:
+                    tin["related_ids"] = lq["ids"]
+            elif truong == "link_suy_ra":
+                tin[truong] = 1
+            else:
+                tin[truong] = v
         if _tom_tat_loi_api(tom_tat):
             # Không đưa chuỗi báo lỗi lên trang web: để trống và đánh dấu "tt_loi" để lần chạy sau tự tóm tắt lại
             tin["summary"] = ""
@@ -416,6 +443,7 @@ def luu_ban_tin(
     phien=None,
     gio_mediastack_la_vn=False,
     pdf_theo_ngon_ngu=None,
+    df_uae=None,
 ):
     """Gộp bản tin của lần chạy này vào file của ngày. Trả về đường dẫn file JSON,
     hoặc None nếu lần chạy này không có tin nào (khi đó không đụng gì tới kho).
@@ -440,6 +468,8 @@ def luu_ban_tin(
                               ["Tóm tắt AI (Đã xác minh)", "Tóm tắt AI"], tach_nguon=True),
         "mediastack": _chuan_hoa(df_mediastack, ["Tiêu đề bài báo", "Tiêu đề Gốc"],
                                  ["Tóm tắt AI"], nguon_mac_dinh="Mediastack"),
+        # Nguồn UAE (Gulf News, Khaleej Times): tham số df_uae mới, mặc định None để mọi lời gọi cũ không đổi
+        "uae-news": _chuan_hoa(df_uae, ["Tiêu đề"], ["Tóm tắt AI"], nguon_mac_dinh="UAE"),
     }
     if sum(len(v) for v in moi_theo_muc.values()) == 0:
         print("  ⚠️ Lần chạy này không có tin nào -> KHÔNG thay đổi kho lưu trữ.")

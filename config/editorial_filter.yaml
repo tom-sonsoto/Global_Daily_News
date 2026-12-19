@@ -47,7 +47,9 @@ drop_groups:
     en: ["football", "soccer", "nba", "nfl", "olympics", "tournament"]
   toi_pham_tai_nan:
     vi: ["án mạng", "giết người", "sát hại", "hiếp dâm", "bắt cóc", "ma túy", "mại dâm", "hầu tòa", "phiên tòa", "tử vong", "thiệt mạng", "tai nạn giao thông"]
-    en: ["shooter", "shooting", "mass shooting", "murder", "homicide", "killed", "kills", "dies after", "died after", "funeral", "vigil"]
+    en: ["shooter", "shooting", "mass shooting", "murder", "homicide", "killed", "kills", "dies after", "died after", "funeral", "vigil",
+         # Bổ sung 19/12/2026 (từ nguồn UAE): tin hình sự thông thường; trùng tín hiệu lõi -> "review", không tự giữ
+         "arrested", "suspects", "suspected", "gang members", "stabbed", "stabbing", "road accident", "jailed for", "drowned"]
   thoi_tiet_thien_tai:
     vi: ["áp thấp nhiệt đới", "không khí lạnh", "nắng nóng", "mưa lớn", "ngập lụt", "lũ lụt", "động đất", "sạt lở", "hạn hán", "cháy rừng", "dự báo thời tiết"]
     en: ["weather", "storm", "flood", "earthquake", "wildfire", "hurricane", "typhoon", "heat wave", "snowstorm", "drought"]
@@ -70,7 +72,11 @@ core:
        "capital", "merger", "acquisition", "ipo", "dividend", "fiscal", "sovereign debt", "budget deficit", "tariff",
        "commodity", "commodities", "crude", "oil", "gas", "gold price", "dollar", "guidance", "valuation", "recession",
        "rate cut", "rate hike", "treasury", "hedge fund", "wall street", "sukuk", "fdi", "opec", "supply chain",
-       "semiconductor", "sanctions"]
+       "semiconductor", "sanctions",
+       # Bổ sung cho nguồn UAE (19/12/2026): bất động sản và các thuật ngữ thị trường vùng Vịnh
+       "real estate", "property prices", "property market", "property sales", "property transactions", "property deals",
+       "off-plan", "rental yields", "dirham", "adnoc", "mubadala", "dfm", "adx", "free zone", "corporate tax",
+       "trade deal", "non-oil"]
 
 # Bối cảnh địa chính trị (làn B): vào bản tin khi có kênh tác động; thiếu kênh thì để tầng AI quyết định
 geo_context:

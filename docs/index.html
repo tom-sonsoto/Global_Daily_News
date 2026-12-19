@@ -1,0 +1,2937 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Bản tin kinh tế, tài chính và doanh nghiệp hằng ngày — tiếng Việt và tiếng Anh.">
+<meta name="color-scheme" content="light dark">
+<title>Daily News — Bản tin kinh tế &amp; thị trường</title>
+<link rel="preload" href="fonts/inter-vietnamese-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4-vietnamese-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="design-tokens.css">
+<style>
+  /* ===================================================================
+     Daily News — component layer
+     Mọi giá trị màu / chữ / khoảng cách lấy từ design-tokens.css
+     =================================================================== */
+
+  /* ---------- Reset & nền tảng ---------- */
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
+    font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  a { color: var(--color-link); text-decoration: none; }
+  a:hover { color: var(--color-link-hover); }
+  ::selection { background: var(--color-mark); color: var(--color-mark-ink); }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms; animation-duration: 0.01ms; animation-iteration-count: 1; }
+  }
+  .sr {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+  .only-wide { display: none; }
+  .only-narrow { display: inline-flex; }
+
+  /* ---------- Masthead ---------- */
+  .masthead {
+    position: sticky; top: 0; z-index: var(--z-header);
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .masthead__inner {
+    max-width: var(--container-max); margin: 0 auto;
+    padding: 0 var(--space-6);
+    height: 64px;
+    display: flex; align-items: center; gap: var(--space-6);
+  }
+  /* Ô tìm kiếm nằm ngay trong header cho gọn chiều cao */
+  .masthead__search { position: relative; flex: 1 1 auto; max-width: 520px; margin: 0 auto; min-width: 0; }
+  .brand {
+    display: flex; align-items: center; gap: var(--space-3); min-width: 0; color: inherit;
+    /* Vạch nhấn dọc bên trái làm điểm tựa thị giác cho tên báo */
+    padding-left: var(--space-3);
+    border-left: 3px solid var(--color-brand);
+    border-radius: var(--radius-xs);
+  }
+  .brand__mark {
+    flex: 0 0 auto; width: 46px; height: 46px; border-radius: var(--radius-md);
+    display: grid; place-items: center;
+    background: var(--color-brand); color: var(--color-on-brand);
+    font-family: var(--font-sans);
+    font-size: var(--text-md); font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-wide);
+  }
+  .brand__text { display: flex; flex-direction: column; min-width: 0; }
+  .brand__name {
+    display: block;
+    font-family: var(--font-serif);
+    font-size: 25px; font-weight: var(--weight-bold);
+    letter-spacing: -0.02em; line-height: 1.05;
+    color: var(--color-text-primary);
+  }
+  .brand__tagline {
+    display: block;
+    margin-top: 3px;
+    font-size: 13.5px; font-weight: var(--weight-medium);
+    letter-spacing: var(--tracking-normal);
+    color: var(--color-text-secondary);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .masthead__actions { display: flex; align-items: center; gap: var(--space-3); flex: 0 0 auto; }
+
+  /* Nhóm chuyển đổi duy nhất: VI · EN · Song ngữ trong một khối liền */
+  .viewgroup {
+    display: inline-flex; align-items: stretch; gap: 0;
+    border: 1px solid var(--color-border); border-radius: var(--radius-md);
+    background: var(--color-surface); overflow: hidden;
+  }
+  .viewgroup > * { border: 0; border-radius: 0; background: transparent; height: 32px; }
+  .viewgroup > * + * { border-left: 1px solid var(--color-border); }
+
+  /* ---------- Card dùng chung ----------
+     Một chỗ duy nhất định nghĩa nền/viền/bo góc/đổ bóng cho 4 khối nổi bật:
+     sidebar lịch sử, đầu ngày, báo cáo PDF, tiêu đề chuyên mục.
+     Màu lấy từ token nên tự đúng ở cả chế độ tối. */
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xs);
+  }
+  /* Nổi lên khi trỏ chuột — chỉ 3 card, tiêu đề chuyên mục không có hover */
+  .card--lift {
+    transition: transform var(--dur-base) var(--ease-out),
+                box-shadow var(--dur-base) var(--ease-out),
+                border-color var(--dur-base) var(--ease-out);
+  }
+  .card--lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--color-text-faint);
+  }
+
+  .viewtoggle {
+    appearance: none; cursor: pointer;
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    height: 30px; padding: 0 var(--space-3);
+    font-family: var(--font-sans); font-size: var(--text-xs); font-weight: var(--weight-medium);
+    letter-spacing: var(--tracking-wide);
+    color: var(--color-text-secondary);
+    background: transparent;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    transition: color var(--dur-fast) var(--ease-out),
+                background var(--dur-fast) var(--ease-out),
+                border-color var(--dur-fast) var(--ease-out);
+  }
+  .viewtoggle svg { width: 14px; height: 14px; flex: 0 0 auto; }
+  .viewtoggle:hover { color: var(--color-text-primary); background: var(--color-surface-alt); border-color: var(--color-text-faint); }
+  .viewtoggle[aria-pressed="true"] {
+    color: var(--color-on-brand); background: var(--color-brand); border-color: var(--color-brand);
+  }
+  .viewtoggle[aria-pressed="true"]:hover { background: var(--color-brand-hover); border-color: var(--color-brand-hover); color: var(--color-on-brand); }
+
+  .langswitch { display: flex; align-items: center; gap: 2px; }
+  .langswitch button {
+    appearance: none; border: 0; background: transparent; cursor: pointer;
+    padding: var(--space-2) var(--space-2);
+    font-family: var(--font-sans); font-size: var(--text-xs); font-weight: var(--weight-medium);
+    letter-spacing: var(--tracking-wider); color: var(--color-text-muted);
+    border-radius: var(--radius-sm);
+    transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+  }
+  .langswitch button:hover { color: var(--color-text-primary); background: var(--color-surface-alt); }
+  .langswitch button[aria-pressed="true"] { color: var(--color-text-primary); font-weight: var(--weight-semi); }
+  .langswitch .sep { width: 1px; height: 11px; background: var(--color-border); }
+
+  /* ---------- Dải chỉ báo thị trường ---------- */
+  .ticker {
+    background: var(--color-surface-alt);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .ticker[hidden] { display: none; }
+  .ticker__inner {
+    max-width: var(--container-max); margin: 0 auto;
+    padding: var(--space-2) var(--space-6);
+    display: flex; align-items: center; gap: var(--space-6);
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .ticker__inner::-webkit-scrollbar { display: none; }
+  .ticker__label {
+    flex: 0 0 auto;
+    font-size: var(--text-2xs); font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-caps); text-transform: uppercase;
+    color: var(--color-text-faint);
+  }
+  .tick {
+    flex: 0 0 auto;
+    display: flex; align-items: baseline; gap: var(--space-2);
+    white-space: nowrap;
+  }
+  .tick__k {
+    font-size: var(--text-2xs); font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-wide); text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .tick__v {
+    font-family: var(--font-mono); font-size: var(--text-sm); font-weight: var(--weight-semi);
+    color: var(--color-text-primary);
+  }
+  .tick__sub { font-size: var(--text-2xs); color: var(--color-text-faint); }
+
+  /* ---------- Thanh chip lọc đang bật ---------- */
+  .chipsbar { background: var(--color-bg); }
+  .chipsbar__inner {
+    max-width: var(--container-max); margin: 0 auto;
+    padding: 0 var(--space-6);
+  }
+  .chipsbar:not(:has(.chip)) { display: none; }
+  .searchform { display: flex; align-items: center; gap: var(--space-2); position: static; }
+  /* Nút "Tìm kiếm" giữ lại cho người dùng bàn phím nhưng không chiếm chỗ trên desktop */
+  .searchsubmit { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+  .searchfield__kbd {
+    position: absolute; right: var(--space-2);
+    padding: 1px 6px; border: 1px solid var(--color-border); border-radius: var(--radius-xs);
+    font-family: var(--font-mono); font-size: 10px; color: var(--color-text-faint);
+    background: var(--color-surface-alt); pointer-events: none;
+  }
+  .searchfield { position: relative; flex: 1 1 auto; display: flex; align-items: center; min-width: 0; }
+  .searchfield__icon {
+    position: absolute; left: var(--space-3); width: 15px; height: 15px;
+    color: var(--color-text-faint); pointer-events: none;
+  }
+  .searchfield input {
+    width: 100%; height: 36px; min-width: 0;
+    padding: 0 52px 0 calc(var(--space-3) * 2 + 16px);
+    font-family: var(--font-sans); font-size: var(--text-md);
+    color: var(--color-text-primary);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .searchfield input::placeholder { color: var(--color-text-faint); }
+  .searchfield input:hover { border-color: var(--color-text-faint); }
+  .searchfield input:focus {
+    outline: none; border-color: var(--color-focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-focus) 16%, transparent);
+  }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    appearance: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    gap: var(--space-2); height: 42px; padding: 0 var(--space-5);
+    font-family: var(--font-sans); font-size: var(--text-md); font-weight: var(--weight-medium);
+    line-height: 1; white-space: nowrap;
+    color: var(--color-text-primary);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+                color var(--dur-fast) var(--ease-out);
+  }
+  .btn:hover { background: var(--color-surface-alt); border-color: var(--color-text-faint); }
+  .btn--primary {
+    background: var(--color-brand); border-color: var(--color-brand); color: var(--color-on-brand);
+    padding: 0 var(--space-6);
+  }
+  .btn--primary:hover { background: var(--color-brand-hover); border-color: var(--color-brand-hover); color: var(--color-on-brand); }
+  .btn--quiet { background: transparent; border-color: transparent; color: var(--color-text-secondary); }
+  .btn--quiet:hover { background: var(--color-surface-alt); color: var(--color-text-primary); }
+  .btn--sm { height: 34px; padding: 0 var(--space-3); font-size: var(--text-base); border-radius: var(--radius-sm); }
+  .btn svg { width: 15px; height: 15px; flex: 0 0 auto; }
+  .btn[aria-expanded="true"] { border-color: var(--color-brand); color: var(--color-brand); background: var(--color-brand-soft); }
+  .btn[disabled], .btn[aria-disabled="true"] { color: var(--color-text-faint); pointer-events: none; }
+  .btn__count {
+    display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px;
+    font-size: var(--text-2xs); font-weight: var(--weight-semi);
+    color: var(--color-on-brand); background: var(--color-brand); border-radius: var(--radius-sm);
+  }
+  .btn__count[hidden] { display: none; }
+
+  /* ---------- Filter panel ---------- */
+  .filterpanel {
+    position: absolute; right: var(--space-8); top: calc(100% - var(--space-2));
+    z-index: var(--z-overlay); width: 372px; max-width: calc(100vw - var(--space-8));
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    padding: var(--space-5);
+  }
+  .filterpanel[hidden] { display: none; }
+  .filterpanel__title {
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-xs); font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-caps); text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .field { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-4); }
+  .field > label, .field > .label {
+    font-size: var(--text-base); font-weight: var(--weight-medium); color: var(--color-text-secondary);
+  }
+  .field select, .field input[type="date"] {
+    width: 100%; height: 38px; padding: 0 var(--space-3);
+    font-family: var(--font-sans); font-size: var(--text-md);
+    color: var(--color-text-primary); background: var(--color-surface);
+    border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  }
+  .field select:focus, .field input[type="date"]:focus {
+    outline: none; border-color: var(--color-focus);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-focus) 16%, transparent);
+  }
+  .field__hint { font-size: var(--text-sm); color: var(--color-text-muted); }
+  .field--pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+  .checkline { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); color: var(--color-text-secondary); cursor: pointer; }
+  .checkline input { width: 15px; height: 15px; accent-color: var(--color-brand); }
+  .regionpick { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .regionpick__btn {
+    appearance: none; cursor: pointer; flex: 1 1 auto;
+    height: 34px; padding: 0 var(--space-3);
+    font-family: var(--font-sans); font-size: var(--text-sm); font-weight: var(--weight-medium);
+    color: var(--color-text-secondary); background: var(--color-surface);
+    border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+    transition: all 200ms ease;
+  }
+  .regionpick__btn:hover { border-color: var(--border-strong); color: var(--color-text-primary); background: var(--color-fill-hover); }
+  .regionpick__btn[aria-pressed="true"] {
+    color: var(--color-on-brand); background: var(--color-brand); border-color: var(--color-brand);
+  }
+  .field__label { display: block; margin-bottom: var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text-secondary); }
+
+  .filterpanel__foot {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+    margin-top: var(--space-5); padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+
+  /* ---------- Active filter chips ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+  .chips:empty { display: none; }
+  .chip {
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    padding: 4px var(--space-2) 4px var(--space-3);
+    font-size: var(--text-sm); color: var(--color-text-secondary);
+    background: var(--color-surface-alt); border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+  }
+  .chip button {
+    appearance: none; border: 0; background: none; cursor: pointer; padding: 0 2px;
+    font-size: var(--text-base); line-height: 1; color: var(--color-text-muted);
+  }
+  .chip button:hover { color: var(--color-danger); }
+
+  /* ---------- Shell / layout ---------- */
+  /* Chế độ song ngữ cần thêm bề ngang: nới container và giảm lề hai bên */
+  html.is-bilingual .shell,
+  html.is-bilingual .masthead__inner,
+  html.is-bilingual .ticker__inner { max-width: calc(var(--container-max) + 120px); }
+
+  .shell {
+    max-width: var(--container-max); margin: 0 auto;
+    padding: var(--space-8) var(--space-6) var(--space-20);
+    display: grid;
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--rail-w);
+    gap: var(--gutter); align-items: start;
+  }
+  main { min-width: 0; max-width: none; outline: none; }
+
+  /* ---------- History (sidebar) ---------- */
+  .history {
+    position: sticky; top: calc(var(--stack-h, 168px) + var(--space-6));
+    max-height: calc(100vh - var(--stack-h, 168px) - var(--space-8));
+    display: flex; flex-direction: column;
+    padding: var(--space-4);
+    padding-right: var(--space-3);
+    margin-top: calc(var(--space-4) * -1);
+  }
+  /* Tiêu đề và chú giải xếp DỌC: sidebar hẹp nên đặt cạnh nhau sẽ bị xuống dòng xấu */
+  .history__head {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+    padding: 0 var(--space-1) var(--space-3); margin-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .history__title {
+    margin: 0;
+    font-size: var(--text-xs); font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-caps); text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .history__titles { min-width: 0; }
+  .history__title { white-space: nowrap; }
+  /* Chú giải nhãn phiên: S = sáng, C = chiều (EN: M/A) — một dòng, không bao giờ xuống dòng */
+  .history__legend {
+    display: flex; align-items: center; gap: var(--space-1);
+    margin: 3px 0 0;
+    font-family: var(--font-mono); font-size: var(--text-2xs);
+    letter-spacing: var(--tracking-normal); white-space: nowrap;
+    color: var(--color-text-faint);
+  }
+  /* Hai nhãn phiên: sáng = nâu mật ong, chiều = xanh mòng két (ap dụng cả bản VI lẫn EN) */
+  .legend__ed { display: inline-flex; align-items: center; gap: 3px; }
+  .legend__ed + .legend__ed { margin-left: 2px; }
+  .legend__ed .edbadge.is-on.edbadge--sang {
+    color: var(--color-pill-morning-ink);
+    background: var(--color-pill-morning-bg);
+    border-color: var(--color-pill-morning-line);
+  }
+  .legend__ed .edbadge.is-on.edbadge--chieu {
+    color: var(--color-pill-afternoon-ink);
+    background: var(--color-pill-afternoon-bg);
+    border-color: var(--color-pill-afternoon-line);
+  }
+  .legend__dim { color: var(--color-text-secondary); }
+  .legend__sep { color: var(--color-text-faint); }
+  .history__legend:empty { display: none; }
+  .history__legend .edbadge { min-width: 14px; height: 14px; font-size: 8px; padding: 0 2px; }
+  .history__close { display: none; }
+  .history__list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: var(--space-1); }
+  .history__list::-webkit-scrollbar { width: 8px; }
+  .history__list::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: var(--radius-full); border: 2px solid var(--color-bg); }
+  .history__list::-webkit-scrollbar-track { background: transparent; }
+
+  .month { border-bottom: 1px solid var(--color-border-subtle); }
+  .month:last-child { border-bottom: 0; }
+  .month__head {
+    display: flex; align-items: center; gap: var(--space-2);
+    padding: var(--space-3) var(--space-1);
+    font-size: var(--text-base); font-weight: var(--weight-medium);
+    color: var(--color-text-secondary); cursor: pointer; list-style: none;
+    border-radius: var(--radius-sm);
+  }
+  .month__head::-webkit-details-marker { display: none; }
+  .month__head:hover { color: var(--color-text-primary); }
+  .month__head .caret {
+    width: 12px; height: 12px; flex: 0 0 auto; color: var(--color-text-faint);
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  .month[open] .month__head .caret { transform: rotate(90deg); }
+  .month__count { margin-left: auto; font-size: var(--text-sm); color: var(--color-text-faint); }
+  .month__days { padding: 0 0 var(--space-2); }
+
+  .dayrow {
+    position: relative;
+    display: flex; align-items: center; gap: var(--space-3);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+    margin-left: calc(var(--space-2) * -1);
+    border-left: 2px solid transparent;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    color: var(--color-text-primary);
+    transition: background var(--dur-fast) var(--ease-out);
+  }
+  .dayrow { transition: background 200ms ease, color 200ms ease, border-left-color 200ms ease; }
+  .dayrow:hover { background: var(--color-fill-hover); color: var(--color-text-primary); border-left-color: var(--color-gold); }
+  @media (prefers-color-scheme: dark) { .dayrow:hover { background: var(--color-surface-alt); } }
+  .dayrow.is-active { background: var(--color-surface-sunken); border-left-color: var(--color-brand); }
+  .dayrow__main { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+  .dayrow__date { font-size: var(--text-md); font-weight: var(--weight-medium); line-height: 1.3; }
+  .dayrow__week { font-size: var(--text-sm); color: var(--color-text-muted); white-space: nowrap; }
+  .dayrow__meta { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+  /* Ô count cố định 3 chữ số + dot luôn có chỗ (kể cả khi ẩn) → cột S/C các hàng thẳng hàng */
+  .dayrow__count { font-size: var(--text-sm); color: var(--color-text-muted); min-width: 3ch; text-align: right; }
+  .dayrow.is-active .dayrow__count { color: var(--color-text-secondary); }
+  .dayrow__dot { width: 5px; height: 5px; border-radius: var(--radius-full); background: var(--color-gold); }
+  .dayrow__dot--off { background: transparent; visibility: hidden; }
+  /* Nhãn phiên: S/C (VI) · M/A (EN). Có tin = nền nhấn; chưa có = mờ, viền nét đứt */
+  .edbadges { display: inline-flex; align-items: center; gap: 3px; }
+  .edbadge {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 16px; height: 16px; padding: 0 3px;
+    font-family: var(--font-mono); font-size: 9px; font-weight: var(--weight-semi);
+    line-height: 1;
+    color: var(--color-text-faint);
+    background: var(--color-surface-alt);
+    border: 1px dashed var(--color-border);
+    border-radius: var(--radius-xs);
+  }
+  .edbadge.is-on {
+    color: var(--color-on-brand);
+    background: var(--color-brand);
+    border: 1px solid var(--color-brand);
+  }
+
+  /* ---------- Thanh đầu ngày (gọn, không phải hero) ---------- */
+  .dayhead {
+    display: block;
+    padding: 0 0 var(--space-2);
+    margin-bottom: var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .dayhead__top { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
+  .dayhead__date { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; min-width: 0; }
+  .eyebrow {
+    display: inline-block;
+    font-size: var(--text-xs); font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-caps); text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .dayhead h1 {
+    margin: 0; overflow-wrap: break-word;
+    font-family: var(--font-serif);
+    font-size: clamp(24px, 2.4vw, var(--text-3xl)); font-weight: var(--weight-semi);
+    line-height: var(--leading-tight); letter-spacing: var(--tracking-tight);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-primary);
+  }
+  .dayhead__meta {
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-sm); color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .dayhead__meta b { color: var(--color-text-secondary); font-weight: var(--weight-medium); }
+  .dayhead__meta .sep { color: var(--color-text-faint); padding: 0 var(--space-1); }
+  .dayhead__upd { color: var(--color-text-secondary); }
+  .daynav { display: flex; align-items: center; gap: var(--space-1); flex: 0 0 auto; }
+  .daynav a, .daynav > span {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; padding: 0;
+    color: var(--color-text-secondary);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+    transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  }
+  .daynav a:hover { color: var(--color-brand); border-color: var(--color-brand); }
+  .daynav > span[aria-disabled="true"] { color: var(--color-text-faint); cursor: default; }
+  .daynav .today { width: auto; padding: 0 var(--space-3); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+
+  /* ---------- Hàng điều khiển: phiên + khu vực ---------- */
+  /* MỘT thanh chọn duy nhất: phiên | khu vực. Trước đây là hai khung riêng xếp trên
+     nhau, vừa tốn chỗ vừa làm tin đầu tiên bị đẩy xuống. */
+  .daycontrols {
+    display: flex; align-items: center; flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+  }
+  /* Hai nhóm nằm chung một khung: nối liền, chỉ còn một đường viền ngoài */
+  .daybar {
+    display: inline-flex; align-items: stretch; flex-wrap: wrap;
+    max-width: 100%;
+    background: var(--color-surface-alt);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 3px; gap: 1px;
+  }
+  .daybar .segmented { border: 0; background: none; padding: 0; border-radius: 0; align-items: stretch; }
+  .daybar .sessions, .daybar .regions { display: flex; align-items: stretch; }
+  /* Mọi nút trong thanh cao đúng 34px, chữ canh giữa -> hai nửa luôn bằng nhau */
+  .daybar .segment, .daybar .rseg { min-height: 34px; height: 34px; line-height: 1; }
+  /* Vạch ngăn mảnh giữa hai nhóm */
+  .daybar__split {
+    width: 1px; margin: 5px var(--space-2);
+    background: var(--color-border);
+    flex: 0 0 auto;
+  }
+  .regions { flex: 0 0 auto; }
+  .segmented--region .rseg {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+    min-height: 34px; padding: 0 10px;
+    font-size: var(--text-sm); font-weight: var(--weight-medium);
+    color: var(--color-text-secondary); border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  }
+  .segmented--region .rseg:hover { background: var(--color-surface); color: var(--color-text-primary); }
+  .segmented--region .rseg[aria-current="page"] {
+    background: var(--color-brand); color: var(--color-on-brand);
+    font-weight: var(--weight-semi); box-shadow: var(--shadow-xs);
+  }
+  .rseg__n { font-family: var(--font-mono); font-size: var(--text-2xs); opacity: 0.75; }
+
+  /* ---------- Chọn phiên: Cả ngày / Sáng / Chiều ---------- */
+  /* Hai nhóm nằm chung .daybar nên không được mang lề riêng (lề này sót lại từ khi
+     bộ chọn phiên còn là một hàng độc lập -> nửa trái thấp hơn nửa phải 16px). */
+  .sessions { margin: 0; }
+  .segmented {
+    display: inline-flex; align-items: stretch; gap: 2px;
+    padding: 3px;
+    background: var(--color-surface-alt);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    max-width: 100%;
+  }
+  .segment {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+    min-height: 34px; padding: 0 10px;
+    font-family: var(--font-sans);
+    font-size: var(--text-base); font-weight: var(--weight-medium);
+    line-height: 1; white-space: nowrap;
+    color: var(--color-text-secondary);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-out),
+                color var(--dur-fast) var(--ease-out),
+                border-color var(--dur-fast) var(--ease-out);
+  }
+  .segment:hover { background: var(--color-surface); color: var(--color-text-primary); }
+  .segment:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+  .segment__n {
+    font-size: var(--text-xs); font-weight: var(--weight-regular);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-muted);
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+  /* Giờ của phiên nằm sát số tin để "Buổi sáng 70 · 10:06" đọc như một cụm */
+  .segment__t {
+    font-family: var(--font-mono); font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums; color: var(--color-text-faint);
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+  .segment[aria-current="page"] .segment__t { color: var(--color-on-brand); opacity: 0.8; }
+  .segment:not([aria-disabled="true"]):hover .segment__t { color: var(--color-text-muted); }
+  .segment[aria-current="page"] {
+    background: var(--color-brand); border-color: var(--color-brand);
+    color: var(--color-on-brand); font-weight: var(--weight-semi);
+    box-shadow: var(--shadow-xs);
+  }
+  .segment[aria-current="page"] .segment__n { color: var(--color-on-brand); opacity: 0.72; }
+  .segment:not([aria-disabled="true"]):hover { background: var(--color-surface); color: var(--color-text-primary); }
+  .segment[aria-current="page"]:hover { background: var(--color-brand); color: var(--color-on-brand); }
+  .segment[aria-disabled="true"] {
+    color: var(--color-text-faint); background: transparent; cursor: default; pointer-events: none;
+  }
+  .segment[aria-disabled="true"] .segment__n { color: var(--color-text-faint); }
+  /* Câu dẫn của ngày: một câu liền mạch thay cho các mẩu rời rạc kiểu "Bản sáng cập nhật 10:06 ·
+     Bản chiều cập nhật 16:32". Giờ cụ thể vẫn còn, nhưng nằm trong chú thích của từng nút phiên. */
+  /* Câu dẫn nằm NGAY CẠNH ngày (một hàng), để tin đầu tiên hiện ra sớm hơn. */
+  .daylead {
+    margin: 0; padding-left: var(--space-3);
+    border-left: 1px solid var(--color-border);
+    font-family: var(--font-serif);
+    font-size: var(--text-sm); line-height: var(--leading-normal);
+    color: var(--color-text-muted);
+    min-width: 0;
+  }
+  .daylead b {
+    font-family: var(--font-sans); font-weight: var(--weight-semi);
+    color: var(--color-text-primary); font-variant-numeric: tabular-nums;
+  }
+  /* Thanh tiến độ đọc: cho biết còn bao xa tới hết bản tin */
+  .readbar {
+    position: fixed; left: 0; right: 0; top: 0; height: 2px;
+    z-index: calc(var(--z-header) + 1);
+    background: var(--color-brand);
+    transform: scaleX(0); transform-origin: 0 50%;
+    transition: transform 80ms linear;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: reduce) { .readbar { transition: none; } }
+  @media print { .readbar { display: none; } }
+  /* Chú thích phiên nằm ở cột phải, cỡ nhỏ hơn để không kéo cao đầu ngày */
+  .daynote {
+    margin: 0;
+    font-size: var(--text-sm); line-height: var(--leading-relaxed);
+    color: var(--color-text-muted);
+    max-width: 42ch;
+  }
+
+  /* ---------- PDF ---------- */
+  /* Báo cáo PDF: card riêng nằm trong cột phải của đầu ngày */
+  .pdfcard {
+    display: flex; align-items: center; flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+    padding: var(--space-4);
+    background: var(--color-surface-alt);
+    border-radius: var(--radius-md);
+    box-shadow: none;
+  }
+  .pdfcard:hover { background: var(--color-surface); }
+  .pdfcard__icon {
+    flex: 0 0 auto; width: 16px; height: 16px; display: grid; place-items: center;
+    color: var(--color-text-muted);
+  }
+  .pdfcard__icon svg { width: 16px; height: 16px; }
+  .pdfcard__text {
+    min-width: 0;
+    display: flex; align-items: baseline; flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+  }
+  .pdfcard__title {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: var(--text-base); font-weight: var(--weight-semi);
+    line-height: var(--leading-normal);
+    color: var(--color-text-primary);
+  }
+  .pdfcard__sub {
+    display: block;
+    font-size: var(--text-base); line-height: var(--leading-normal);
+    color: var(--color-text-muted);
+  }
+  .pdfcard__actions {
+    display: flex; gap: var(--space-2); flex-wrap: wrap;
+    flex: 1 1 100%;
+  }
+  .pdflink {
+    display: inline-flex; align-items: center; gap: var(--space-2);
+    height: 30px; padding: 0 var(--space-3);
+    font-size: var(--text-sm); font-weight: var(--weight-medium);
+    color: var(--color-text-primary);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  }
+  .pdflink:hover { border-color: var(--color-brand); color: var(--color-brand); background: var(--color-brand-soft); }
+  .pdflink .code { font-size: var(--text-2xs); font-weight: var(--weight-semi); letter-spacing: var(--tracking-wide); color: var(--color-text-muted); }
+  .pdflink:hover .code { color: var(--color-brand); }
+  .pdflink svg { width: 13px; height: 13px; color: var(--color-text-muted); }
+  .pdflink:hover svg { color: var(--color-brand); }
+  .pdflink.is-busy { opacity: 0.6; pointer-events: none; }
+  span.pdflink { color: var(--color-text-faint); background: transparent; border-style: dashed; cursor: default; }
+  /* PDF đã chuyển sang kho lưu trữ (GitHub Release): vẫn bấm tải được, chỉ khác tông màu */
+  .pdflink.is-archive { color: var(--color-text-secondary); }
+  .pdflink.is-archive .code { color: var(--color-text-faint); }
+  .pdflink.is-archive:hover { color: var(--color-brand); background: var(--color-brand-soft); border-color: var(--color-brand); }
+  span.pdflink .code { font-size: var(--text-2xs); font-weight: var(--weight-regular); letter-spacing: 0; }
+  span.pdflink svg { color: var(--color-text-faint); }
+  .pdfmsg { flex: 1 0 100%; margin: 0; font-size: var(--text-sm); line-height: var(--leading-normal); }
+  .pdfmsg:empty { display: none; }
+  .pdfmsg.is-ok { color: var(--color-success); }
+  .pdfmsg.is-err { color: var(--color-danger); }
+  .pdfmsg button {
+    margin-left: var(--space-2); padding: 0; border: 0; background: none; cursor: pointer;
+    font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px;
+  }
+
+  /* ---------- Section ---------- */
+  .group {
+    display: flex; align-items: center; gap: var(--space-3);
+    margin: var(--space-10) 0 var(--space-4);
+    font-size: var(--text-xs); font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-caps); text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .group::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--color-border); }
+  .sec { margin-bottom: var(--space-10); }
+  .sec:last-child { margin-bottom: 0; }
+  /* Tiêu đề chuyên mục: đậm, có đường kẻ dưới, không phải khối card */
+  .sec__head {
+    display: flex; align-items: baseline; gap: var(--space-3);
+    padding: 0 0 var(--space-3);
+    margin-bottom: 0;
+    background: none; border: 0;
+    border-bottom: 1px solid var(--color-text-primary);
+  }
+  .sec__eyebrow {
+    display: block;
+    margin-bottom: var(--space-1);
+    font-size: var(--text-2xs); font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-caps); text-transform: uppercase;
+    color: var(--color-gold);
+  }
+  .sec__title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 25px; font-weight: var(--weight-bold);
+    letter-spacing: -0.015em; line-height: var(--leading-snug);
+    color: var(--color-text-primary);
+  }
+  .sec__count {
+    margin-left: auto; flex: 0 0 auto;
+    padding: 3px var(--space-2);
+    font-family: var(--font-mono); font-size: var(--text-xs);
+    color: var(--color-text-secondary); background: var(--color-surface-alt);
+    border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+    white-space: nowrap;
+  }
+  .sec__eyebrow { font-size: 12px; letter-spacing: var(--tracking-caps); }
+  .sec__head { border-bottom: 2px solid var(--color-border); padding-bottom: var(--space-3); }
+
+  /* ---------- Story ---------- */
+  /* Mỗi tin là một thẻ trắng tách bạch, không còn dải chữ liền mạch */
+  .story {
+    position: relative;
+    padding: var(--space-5);
+    margin-bottom: var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-card);
+    border-radius: var(--radius-lg);
+    transition: border-color 200ms ease, box-shadow 200ms ease, transform 200ms ease;
+  }
+  .story:last-child { margin-bottom: 0; }
+  .story:hover {
+    border-color: var(--border-hover);
+    box-shadow: var(--shadow-card-hover);
+    transform: translateY(-1px);
+  }
+  @media (prefers-color-scheme: dark) {
+    .story:hover { border-color: var(--color-text-faint); box-shadow: var(--shadow-md); }
+  }
+  /* Dòng nhãn: chuyên mục · nguồn · giờ · phiên */
+  .story__meta {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+    font-size: var(--text-xs); color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .story__cat {
+    font-weight: var(--weight-semi); letter-spacing: var(--tracking-wide);
+    text-transform: uppercase; font-size: var(--text-2xs);
+    color: var(--color-brand);
+  }
+  .story__src { color: var(--color-text-secondary); }
+  .story__time { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-muted); }
+  .story__ed {
+    padding: 1px 6px; border-radius: var(--radius-xs);
+    font-size: var(--text-2xs); font-weight: var(--weight-medium);
+    color: var(--color-text-muted); background: var(--color-surface-alt);
+  }
+  .story__ed--sang { color: var(--color-gold); }
+  .story__sep { color: var(--color-text-faint); }
+  .story__flag { font-size: var(--text-2xs); color: var(--color-text-faint); font-style: italic; }
+  /* Bản tiếng Anh thiếu tóm tắt: ghi chú nghiêng, không giả làm nội dung dịch */
+  .story__summary--pending { color: var(--color-text-muted); font-style: italic; }
+
+  /* Mọi tiêu đề cùng một cỡ — không còn tin đầu to hơn */
+  .story__headline {
+    margin: var(--space-2) 0 0;
+    font-family: var(--font-serif);
+    font-size: 19px; font-weight: var(--weight-bold);
+    line-height: 1.4; letter-spacing: -0.01em;
+    color: var(--color-text-primary);
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+  }
+  .story__headline a {
+    color: inherit; text-decoration: none;
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 0% 1px; background-repeat: no-repeat; background-position: 0 100%;
+    transition: color var(--dur-fast) var(--ease-out), background-size var(--dur-base) var(--ease-out);
+  }
+  .story__headline a { cursor: pointer; transition: color 200ms ease, background-size 200ms ease; }
+  .story__headline a:hover { color: var(--color-link); background-size: 100% 1px; }
+  .story__summary {
+    margin: var(--space-2) 0 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-md); line-height: 1.6;
+    color: var(--color-text-secondary);
+    max-width: 72ch;
+  }
+  /* Tin đầu chỉ khác ở tóm tắt, tiêu đề giữ nguyên một cỡ */
+  .story--lead .story__summary { font-size: var(--text-lg); }
+
+  /* Hành động: chỉ hiện khi trỏ chuột hoặc khi focus bàn phím */
+  .story__acts {
+    display: flex; align-items: center; gap: var(--space-1);
+    margin-top: var(--space-2);
+    opacity: 0; transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  .story:hover .story__acts,
+  .story:focus-within .story__acts { opacity: 1; }
+  .act {
+    appearance: none; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; padding: 0;
+    color: var(--color-text-muted); background: transparent;
+    border: 1px solid transparent; border-radius: var(--radius-sm);
+  }
+  .act svg { width: 14px; height: 14px; }
+  .act:hover { color: var(--color-brand); background: var(--color-surface-alt); border-color: var(--color-border); }
+  .act[aria-pressed="true"] { color: var(--color-gold); }
+  .act[data-done] { color: var(--color-success); }
+
+  /* ---------- Chế độ song ngữ: VI trái · EN phải ---------- */
+  /* Khung .story--bi chỉ còn là lưới: nền/viền chuyển xuống từng cột, nên hai cột là hai thẻ
+     CÙNG CHIỀU CAO, không còn cột dài cột ngắn. */
+  .story--bi {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: stretch;
+    padding: 0; background: none; border: 0; border-radius: 0;
+    transition: none;
+    margin-bottom: var(--space-4);
+  }
+  .story--bi:hover { border: 0; box-shadow: none; transform: none; }
+  .story--bi > .story__col { min-width: 0; }
+  /* Mỗi cột là một thẻ riêng: nền trắng, viền mảnh, bo góc như tin thường */
+  .story--bi > .story__col { display: flex; flex-direction: column; }
+  .story--bi > .story__col > .story {
+    flex: 1 1 auto; display: flex; flex-direction: column;
+    margin: 0; padding: var(--space-4) var(--space-5);
+  }
+  .story--bi .story__summary { font-size: var(--text-base); max-width: none; }
+  /* Hai cột được neo theo TỪNG DÒNG, không chỉ dòng đầu:
+       1. nhãn  — hai cột cùng chừa chỗ cho 2 dòng nhãn, nên nhãn tiếng Anh dài (nguồn + giờ + phiên)
+          có rớt xuống dòng thứ hai thì tiêu đề vẫn bắt đầu ở cùng một đường kẻ;
+       2. tiêu đề — cùng chừa chỗ cho số dòng tiêu đề LỚN NHẤT của hai cột, nên tiêu đề bên ngắn
+          không bị ngắn hơn bên dài;
+       3. tóm tắt — nằm ngay dưới tiêu đề ở cả hai bên;
+       4. hàng nút  — luôn dồn xuống đáy thẻ (margin-top: auto), thẳng hàng ở hai cột.
+     Nhãn xuống 2 dòng vẫn an toàn: khi đó hàng nút co lại một chút, không đẩy tiêu đề lệch. */
+  .story--bi .story__meta { min-height: calc(2 * var(--text-xs) * 1.55); align-content: flex-start; }
+  /* Tiêu đề ngắn được kéo cao bằng tiêu đề dài bên kia -> tóm tắt hai bên cùng một đường kẻ */
+  .story--bi > .story__col .story__headline { min-height: calc(var(--bi-head-lines, 1) * 1em * 1.4); }
+  .story--bi > .story__col .story__acts { margin-top: auto; }
+  .story--bi > .story__col--en .story__headline { color: var(--color-text-primary); }
+  .story--bi > .story__col--en .story__summary { color: var(--color-text-muted); }
+
+  .story__summary {
+    font-size: var(--text-md); line-height: 1.6;
+    color: var(--color-text-secondary); max-width: 72ch;
+    text-wrap: pretty;
+  }
+  .story__summary:empty { display: none; }
+  mark { background: var(--color-mark); color: var(--color-mark-ink); padding: 0 1px; border-radius: 2px; }
+
+  /* ---------- Cột phải: công cụ ---------- */
+  /* Cột phải cuộn theo trang, KHÔNG ghim và KHÔNG cuộn riêng:
+       - ghim mà không chặn chiều cao  -> cắt mất hàng "Song ngữ" (không bấm tới được);
+       - ghim + cuộn riêng             -> hiện thanh trượt thứ hai, rối mắt.
+     Để cột trôi tự nhiên: chỉ còn một thanh trượt của trang, mọi nút PDF đều tới được. */
+  .rail {
+    position: static;
+    display: flex; flex-direction: column; gap: var(--space-4);
+  }
+  .railcard {
+    flex: 0 0 auto;              /* cột là flex dọc: thẻ giữ đúng chiều cao nội dung */
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+  .railcard__title {
+    margin: 0 0 var(--space-3);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-border-subtle);
+    font-family: var(--font-sans);
+    font-size: var(--text-2xs); font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-caps); text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .takes { margin: 0; padding: 0; list-style: none; counter-reset: tk; }
+  .takes li {
+    position: relative;
+    padding: var(--space-2) 0 var(--space-2) var(--space-5);
+    border-bottom: 1px solid var(--color-border-subtle);
+    counter-increment: tk;
+  }
+  .takes li:last-child { border-bottom: 0; }
+  .takes li::before {
+    content: counter(tk);
+    position: absolute; left: 0; top: var(--space-2);
+    font-family: var(--font-mono); font-size: var(--text-2xs);
+    color: var(--color-gold);
+  }
+  .takes a {
+    display: block;
+    font-family: var(--font-serif);
+    font-size: var(--text-base); font-weight: var(--weight-medium);
+    line-height: 1.4; color: var(--color-text-primary);
+    text-decoration: none;
+  }
+  .takes a:hover { color: var(--color-link); text-decoration: underline; text-underline-offset: 2px; }
+  .takes__meta { display: block; margin-top: 2px; font-size: var(--text-2xs); color: var(--color-text-faint); }
+  .rail__note { margin: var(--space-3) 0 0; font-size: var(--text-2xs); line-height: 1.5; color: var(--color-text-faint); }
+  .rail .pdfcard { flex-direction: column; align-items: stretch; gap: var(--space-2); background: none; padding: 0; }
+  /* Tiêu đề khối đã là "PDF report" nên bỏ dòng lặp bên trong, nhường chỗ cho 3 nút tải */
+  .rail .pdfcard__icon, .rail .pdfcard__title { display: none; }
+  .rail .pdfcard__text { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .rail .pdfcard__actions { margin: 0; flex-direction: column; flex: 0 0 auto; gap: 0; }
+  /* Mỗi hàng tải là MỘT lưới 3 cột: nhãn | mã ngôn ngữ + dung lượng | nút tải.
+     Dùng chung một lưới cho mọi hàng nên ba cột luôn thẳng đều, không lệch theo độ dài chữ
+     (Vietnamese/English/Bilingual khác nhau, có bản có dung lượng, bản lưu trữ thì không). */
+  .rail .pdflink {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center; column-gap: var(--space-3);
+    width: 100%; height: 36px; padding: 0;
+    background: none; border: 0; border-radius: 0;
+    text-align: left;
+  }
+  .rail .pdflink + .pdflink { border-top: 1px solid var(--color-border-subtle); }
+  .rail .pdflink:hover { background: var(--color-surface-alt); }
+  .rail .pdflink .pdfcard__meta {
+    display: inline-flex; align-items: baseline; gap: var(--space-2);
+    font-variant-numeric: tabular-nums; min-width: 0;
+  }
+  .rail .pdflink .code { flex: 0 0 auto; }
+  .rail .pdfcard__size { flex: 0 0 auto; min-width: 4.4em; text-align: right;
+    font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-faint); }
+  .rail .pdflink svg { justify-self: end; }
+  .rail .pdflink .pdfcard__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ---------- Lọc nhanh theo chuyên mục (sidebar) ---------- */
+  .quicks { display: flex; flex-direction: column; margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--color-border-subtle); }
+  .quicks__title {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-2xs); font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-caps); text-transform: uppercase;
+    color: var(--color-text-faint);
+  }
+  .quick {
+    display: flex; align-items: center; gap: var(--space-2);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+    margin-left: calc(var(--space-2) * -1);
+    border-left: 2px solid transparent;
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    font-size: var(--text-sm); color: var(--color-text-secondary);
+  }
+  .quick span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quick__n { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-faint); }
+  .quick { transition: background 200ms ease, color 200ms ease, border-left-color 200ms ease; }
+  .quick:hover { background: var(--color-fill-hover); color: var(--color-text-primary); border-left-color: var(--color-gold); }
+  @media (prefers-color-scheme: dark) { .quick:hover { background: var(--color-surface-alt); } }
+  .quick.is-active { border-left-color: var(--color-brand); color: var(--color-text-primary); font-weight: var(--weight-medium); }
+
+  /* ---------- Search results ---------- */
+  .result-day {
+    display: flex; align-items: baseline; gap: var(--space-2);
+    margin: var(--space-10) 0 var(--space-3);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .result-day a { font-size: var(--text-lg); font-weight: var(--weight-medium); color: var(--color-text-primary); }
+  .result-day a:hover { color: var(--color-link); }
+  .result-day .n { margin-left: auto; font-size: var(--text-sm); color: var(--color-text-muted); }
+  .result-sec {
+    margin: var(--space-5) 0 var(--space-1);
+    font-size: var(--text-xs); font-weight: var(--weight-semi);
+    letter-spacing: var(--tracking-caps); text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .more { margin-top: var(--space-8); display: flex; justify-content: center; }
+
+  /* ---------- States ---------- */
+  .state { padding: var(--space-16) var(--space-4); text-align: center; }
+  .state__icon { width: 34px; height: 34px; margin: 0 auto var(--space-4); color: var(--color-text-faint); display: block; }
+  .state__title { margin: 0 0 var(--space-2); font-family: var(--font-sans); font-size: var(--text-3xl); font-weight: var(--weight-semi); letter-spacing: var(--tracking-tight); color: var(--color-text-primary); }
+  .state__text { margin: 0 auto var(--space-6); max-width: 42ch; font-size: var(--text-lg); line-height: var(--leading-relaxed); color: var(--color-text-muted); }
+  .state--error .state__title { color: var(--color-danger); }
+  .state__actions { display: flex; justify-content: center; gap: var(--space-2); }
+
+  /* skeleton */
+  .sk { display: block; background: var(--color-surface-sunken); border-radius: var(--radius-sm); }
+  .sk--line { height: 11px; margin-bottom: var(--space-2); }
+  .sk--line-sm { width: 34%; }
+  .sk--line-xs { width: 28%; }
+  .sk--title { height: 22px; width: 74%; margin-bottom: var(--space-3); }
+  .sk--kicker { height: 11px; width: 22%; margin-bottom: var(--space-4); }
+  .sk--date { height: 38px; width: 52%; margin-bottom: var(--space-4); }
+  .sk--story { padding: var(--space-5) 0; border-bottom: 1px solid var(--color-border-subtle); }
+  .sk--story:last-child { border-bottom: 0; }
+  .sk--day { height: 34px; margin-bottom: var(--space-2); }
+
+  /* ---------- Footer ---------- */
+  .sitefoot {
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface-alt);
+  }
+  .sitefoot__inner {
+    max-width: var(--container-max); margin: 0 auto;
+    padding: var(--space-10) var(--space-8) var(--space-12);
+    display: flex; flex-wrap: wrap; gap: var(--space-6) var(--space-12);
+    align-items: flex-start;
+  }
+  .sitefoot__brand { font-family: var(--font-serif); font-size: var(--text-md); font-weight: var(--weight-semi); color: var(--color-text-secondary); }
+  .sitefoot__desc { margin: var(--space-2) 0 0; max-width: 34ch; font-size: var(--text-base); line-height: var(--leading-relaxed); color: var(--color-text-muted); }
+  .sitefoot__note { margin: 0; max-width: 56ch; font-size: var(--text-base); line-height: var(--leading-relaxed); color: var(--color-text-muted); }
+  .sitefoot__meta { flex: 1 0 100%; padding-top: var(--space-5); border-top: 1px solid var(--color-border); font-size: var(--text-sm); color: var(--color-text-faint); }
+
+  /* ---------- History drawer (mobile) ---------- */
+  .scrim {
+    position: fixed; inset: 0; z-index: var(--z-overlay);
+    background: rgba(20, 24, 31, 0.42);
+    opacity: 0; pointer-events: none;
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .scrim.is-open { opacity: 1; pointer-events: auto; }
+
+  /* ---------- Responsive ---------- */
+  /* < 1280px: bỏ cột phải, PDF chuyển xuống dưới hàng chọn phiên */
+  @media (max-width: 1279px) {
+    .shell { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); gap: var(--space-8); }
+    :root { --sidebar-w: 224px; }
+    .rail { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
+    .railcard { flex: 1 1 280px; }
+    .masthead__search { max-width: none; }
+  }
+  @media (max-width: 1023px) {
+    .shell { grid-template-columns: minmax(0, 1fr); padding-top: var(--space-5); }
+    main { max-width: none; }
+    .rail { flex-direction: column; }
+    .dayhead__date { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .daylead { margin-top: var(--space-2); padding-left: 0; border-left: 0; }
+
+    /* Sidebar thành drawer: huỷ margin âm của card, giữ bóng drawer */
+    .history {
+      position: fixed; top: 0; left: 0; bottom: 0; z-index: var(--z-modal);
+      margin-top: 0; border-radius: 0;
+      width: 320px; max-width: 86vw; max-height: none;
+      padding: var(--space-5) var(--space-5) var(--space-8);
+      background: var(--color-surface);
+      border-right: 1px solid var(--color-border);
+      box-shadow: var(--shadow-lg);
+      transform: translateX(-102%);
+      transition: transform var(--dur-slow) var(--ease-out);
+      display: flex; flex-direction: column;
+    }
+    .history.is-open { transform: translateX(0); }
+    .history__head { padding-bottom: var(--space-3); margin-bottom: var(--space-2); }
+    .history__close {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px; padding: 0;
+      border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+      background: var(--color-surface); color: var(--color-text-secondary); cursor: pointer;
+    }
+    .history__close:hover { background: var(--color-surface-alt); }
+    .only-wide { display: none; }
+  }
+  @media (min-width: 1024px) {
+    .only-narrow { display: none; }
+    .only-wide { display: inline-flex; }
+  }
+  @media (max-width: 900px) {
+    /* Điện thoại/tablet hẹp: hai nhóm không đủ chỗ trên một hàng -> xếp dọc trong cùng
+       một khung, vẫn KHÔNG tách thành hai khung rời. */
+    .daybar { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
+    .daybar__split { width: auto; height: 1px; margin: var(--space-1) var(--space-2); }
+    .daybar .segmented { flex-wrap: wrap; }
+  }
+  @media (max-width: 767px) {
+    /* Header 2 tầng trên mobile: thương hiệu + ngôn ngữ, rồi tới ô tìm kiếm */
+    .masthead__inner { padding: var(--space-2) var(--space-4); gap: var(--space-2); height: auto; flex-wrap: wrap; row-gap: var(--space-2); }
+    .masthead__search { order: 3; flex: 1 1 100%; max-width: none; }
+    .masthead__actions { margin-left: auto; }
+    .viewtoggle { padding: 0 var(--space-2); }
+    .viewtoggle > span { display: none; }
+    .searchfield__kbd { display: none; }
+    .brand__mark { width: 30px; height: 30px; }
+    .brand__name { font-size: var(--text-lg); }
+    .brand__tagline { font-size: var(--text-2xs); letter-spacing: var(--tracking-wide); }
+    .searchfield input { height: 38px; font-size: var(--text-md); }
+    .btn { height: 40px; }
+    .chipsbar__inner, .ticker__inner { padding: 0 var(--space-4); }
+    .ticker__label { display: none; }
+    .filterpanel {
+      position: fixed; left: var(--space-3); right: var(--space-3);
+      top: calc(var(--stack-h, 168px) + var(--space-2));
+      width: auto; max-width: none;
+      max-height: calc(100vh - var(--stack-h, 168px) - var(--space-8));
+      overflow-y: auto;
+    }
+    .shell { padding: var(--space-6) var(--space-4) var(--space-16); }
+    .dayhead__top { flex-direction: column; align-items: stretch; gap: var(--space-4); }
+    .dayhead h1 { font-size: var(--text-4xl); }
+    .dayhead h1 .dow { font-size: var(--text-xl); }
+    .daynav { justify-content: flex-start; }
+    .sessions { gap: var(--space-5); }
+    .session__value { font-size: var(--text-md); }
+    /* Song ngữ: xếp chồng, mỗi khối có nhãn ngôn ngữ thay cho vạch dọc */
+    /* Mobile: hai thẻ xếp dọc, cách nhau một nhịp — nhãn "EN" đánh dấu cột tiếng Anh */
+    .story--bi { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+    .story--bi > .story__col--en { margin-top: 0; padding-top: 0; border-top: 0; }
+    .story--bi > .story__col--en::before {
+      content: "EN"; display: block;
+      margin-bottom: var(--space-2);
+      font-family: var(--font-sans); font-size: var(--text-2xs);
+      font-weight: var(--weight-semi); letter-spacing: var(--tracking-wider);
+      color: var(--color-text-faint);
+    }
+    .pdfcard { gap: var(--space-2); }
+    .pdfcard__text { flex: 1 1 100%; order: 2; }
+    .pdfcard__icon { order: 1; }
+    .pdfcard__actions { flex: 1 1 100%; order: 3; margin-left: 0; }
+    .pdflink { flex: 1 1 auto; justify-content: center; }
+    .story { padding: var(--space-4); }
+    /* Trên điện thoại tiêu đề vẫn giữ nguyên một cỡ 19px cho mọi tin */
+    .story__summary, .story--lead .story__summary { font-size: var(--text-md); }
+    .sec__title { font-size: var(--text-xl); }
+    .sec__head { flex-wrap: wrap; }
+    .sitefoot__inner { padding: var(--space-8) var(--space-4) var(--space-10); }
+  }
+  @media (max-width: 430px) {
+    .brand__tagline { display: none; }
+    /* Ba lựa chọn phiên chia đều bề ngang, nhãn ở trên – số tin ở dưới */
+    .segmented { display: flex; width: 100%; }
+    .segment {
+      flex: 1 1 0; min-width: 0;
+      flex-direction: column; gap: 2px;
+      min-height: 46px; padding: var(--space-2) var(--space-1);
+      font-size: var(--text-sm);
+    }
+    .segment__n { font-size: var(--text-2xs); }
+  }
+
+  /* ---------- Dải cảnh báo: kho dữ liệu đã lâu chưa cập nhật ---------- */
+  .stalewrap { max-width: var(--container-max); margin: 0 auto; padding: 0 var(--space-6); }
+  .stale {
+    display: flex; align-items: flex-start; gap: var(--space-3);
+    margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4);
+    background: var(--color-stale-bg); border: 1px solid var(--color-stale-line);
+    border-radius: var(--radius-md); color: var(--color-stale-ink);
+    font-size: var(--text-sm); line-height: var(--leading-relaxed);
+  }
+  .stale[hidden] { display: none; }
+  .stale svg { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 1px; }
+  .stale__text { margin: 0; }
+  .stale strong { font-weight: 600; }
+  @media print { .stalewrap { display: none; } }
+
+  /* ---------- In ---------- */
+  @media print {
+    .masthead, .chipsbar, .history, .rail, .pdfcard, .sitefoot, .scrim, .sessions, .daynav, .only-narrow { display: none; }
+    body { background: var(--color-on-brand); color: var(--color-text-primary); }
+    .shell { display: block; padding: 0; max-width: none; }
+    main { max-width: none; }
+    .story { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<a class="sr" href="#main">Chuyển tới nội dung chính</a>
+
+<header class="masthead">
+  <div class="masthead__inner">
+    <a class="brand" href="#" aria-label="Daily News — trang chủ">
+      <span class="brand__mark" aria-hidden="true">DN</span>
+      <span class="brand__text">
+        <span class="brand__name">Daily News</span>
+        <span class="brand__tagline" data-i18n="tagline">Tin kinh tế · Tài chính · Doanh nghiệp</span>
+      </span>
+    </a>
+
+    <div class="masthead__search">
+      <form id="sf" class="searchform" role="search" autocomplete="off">
+        <div class="searchfield">
+          <svg class="searchfield__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+          <input type="search" id="q" data-i18n-ph="ph" data-i18n-aria="aria_q"
+                 placeholder="Tìm theo tiêu đề, nội dung hoặc nguồn tin…" aria-label="Tìm kiếm tin">
+          <kbd class="searchfield__kbd" aria-hidden="true">⌘K</kbd>
+        </div>
+        <button type="submit" class="btn btn--primary btn--sm searchsubmit" data-i18n="btn_search">Tìm kiếm</button>
+        <button type="button" class="btn btn--quiet btn--sm" id="btnfilter" aria-expanded="false" aria-controls="filterpanel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
+          <span data-i18n="btn_filter">Lọc tin</span>
+          <span class="btn__count" id="filtercount" hidden></span>
+        </button>
+      </form>
+
+      <div class="filterpanel" id="filterpanel" hidden role="dialog" aria-labelledby="filtertitle">
+        <h2 class="filterpanel__title" id="filtertitle" data-i18n="filter_title">Lọc tin</h2>
+        <div class="field">
+          <label for="sec" data-i18n="lbl_source">Nguồn tin</label>
+          <select id="sec">
+            <option value="" data-i18n="opt_all">Tất cả nguồn</option>
+            <option value="trong-nuoc" data-i18n="opt_trong-nuoc">Điểm tin vĩ mô &amp; doanh nghiệp</option>
+            <option value="cafef" data-i18n="opt_cafef">CafeF</option>
+            <option value="cafebiz" data-i18n="opt_cafebiz">CafeBiz</option>
+            <option value="uae-news" data-i18n="opt_uae-news">Tin nổi bật UAE</option>
+            <option value="quoc-te" data-i18n="opt_quoc-te">Điểm tin vĩ mô toàn cầu</option>
+            <option value="mediastack" data-i18n="opt_mediastack">Mediastack</option>
+          </select>
+        </div>
+        <div class="field">
+          <span class="field__label" data-i18n="lbl_region">Khu vực</span>
+          <div class="regionpick" role="group" aria-labelledby="regionpklbl">
+            <span id="regionpklbl" class="sr" data-i18n="lbl_region">Khu vực</span>
+            <button type="button" class="regionpick__btn" data-region="" data-i18n="region_all">Tất cả</button>
+            <button type="button" class="regionpick__btn" data-region="dom" data-i18n="region_trong_nuoc">Tin trong nước</button>
+            <button type="button" class="regionpick__btn" data-region="intl" data-i18n="region_quoc_te">Tin quốc tế</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="ed" data-i18n="lbl_ed">Phiên cập nhật</label>
+          <select id="ed">
+            <option value="" data-i18n="opt_ed_all">Cả ngày</option>
+            <option value="sang" data-i18n="opt_sang">Buổi sáng</option>
+            <option value="chieu" data-i18n="opt_chieu">Buổi chiều</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="from" data-i18n="lbl_range">Khoảng ngày <span class="field__hint" data-i18n="range_note">— chỉ áp dụng cho tìm kiếm</span></label>
+          <div class="field--pair">
+            <input type="date" id="from" aria-label="Từ ngày" data-i18n-aria="lbl_from">
+            <input type="date" id="to" aria-label="Đến ngày" data-i18n-aria="lbl_to">
+          </div>
+        </div>
+        <label class="checkline"><input type="checkbox" id="accent"> <span data-i18n="lbl_accent">Phân biệt dấu tiếng Việt</span></label>
+        <div class="filterpanel__foot">
+          <button type="button" class="btn btn--quiet btn--sm" id="btnreset" data-i18n="btn_clear">Xóa bộ lọc</button>
+          <button type="button" class="btn btn--primary btn--sm" id="btnapply" data-i18n="btn_apply">Xem kết quả</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="masthead__actions">
+      <button type="button" class="btn btn--quiet btn--sm only-narrow" id="btnhistory" aria-expanded="false" aria-controls="side">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+        <span data-i18n="btn_history">Lịch sử</span>
+      </button>
+      <!-- Một nhóm chuyển đổi duy nhất: VI · EN · Song ngữ -->
+      <div class="viewgroup" role="group" aria-label="Ngôn ngữ / Language">
+        <div id="langbar" class="langswitch">
+          <button type="button" data-lang="vi">VI</button>
+          <button type="button" data-lang="en">EN</button>
+        </div>
+        <button type="button" class="viewtoggle" id="btnview" aria-pressed="false"
+                data-i18n-title="view_toggle_title" data-i18n-aria="view_bi"
+                title="Xem cạnh nhau bản tiếng Việt và tiếng Anh" aria-label="Song ngữ">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="1.2"/><rect x="13" y="4" width="8" height="16" rx="1.2"/></svg>
+          <span data-i18n="view_bi">Song ngữ</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dải chỉ báo thị trường: số liệu thật lấy từ dữ liệu bản tin (xem tickerRow) -->
+  <div class="ticker" id="ticker" aria-label="Chỉ báo thị trường trong ngày">
+    <div class="ticker__inner" id="tickerinner"></div>
+  </div>
+</header>
+
+<div class="chipsbar">
+  <div class="chipsbar__inner">
+    <div class="chips" id="chips" aria-live="polite"></div>
+  </div>
+</div>
+
+<div class="stalewrap">
+  <p class="stale" id="stale" hidden role="status">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5v.01"/></svg>
+    <span class="stale__text" id="staletext"></span>
+  </p>
+</div>
+
+<div class="readbar" id="readbar" aria-hidden="true"></div>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<div class="shell">
+  <aside class="history card card--lift" id="side" aria-labelledby="historytitle">
+    <div class="history__head">
+      <div class="history__titles">
+        <h2 class="history__title" id="historytitle" data-i18n="side_title">Lịch sử bản tin</h2>
+        <p class="history__legend" data-i18n-html="archive_ed_legend">…</p>
+      </div>
+      <button type="button" class="history__close only-narrow" id="btnclosehistory" aria-label="Đóng lịch sử">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="history__list" id="sidelist"></div>
+    <nav class="quicks" id="quicks" aria-label="Lọc nhanh theo chuyên mục"></nav>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <aside class="rail" id="rail" aria-label="Công cụ cho người đọc"></aside>
+</div>
+
+<footer class="sitefoot">
+  <div class="sitefoot__inner">
+    <div>
+      <div class="sitefoot__brand">Daily News</div>
+      <p class="sitefoot__desc" data-i18n="footer_desc">Bản tin kinh tế, tài chính và doanh nghiệp, cập nhật mỗi ngày bằng tiếng Việt và tiếng Anh.</p>
+    </div>
+    <p class="sitefoot__note" data-i18n="footer_note">Nội dung được AI hỗ trợ tổng hợp từ các nguồn tin tham khảo. Vui lòng đọc bài viết gốc để xác minh thông tin. Nội dung không cấu thành khuyến nghị đầu tư.</p>
+    <div class="sitefoot__meta" data-i18n="footer_meta">© FTU-kudo · Bản tin được tạo tự động</div>
+  </div>
+</footer>
+<noscript><p class="state">Trang này cần JavaScript để hiển thị và tìm kiếm bản tin. / This page needs JavaScript to display and search the bulletins.</p></noscript>
+<script>
+"use strict";
+
+/* =====================================================================
+   Daily News — giao diện đọc tin kinh tế / tài chính
+   Không gọi mạng ngoài. Dữ liệu đọc từ data/index.json + data/<ngày>.json
+   ===================================================================== */
+
+/* ------------------------- Từ điển & định dạng ------------------------- */
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const THU = {
+  vi: ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"],
+  en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+};
+const SEC_EN = {
+  "trong-nuoc": "Vietnam macro & corporate news",
+  "cafef": "CafeF — market pulse",
+  "cafebiz": "CafeBiz — finance in brief",
+  "uae-news": "UAE top stories (Gulf News, Khaleej Times)",
+  "quoc-te": "Global macro news",
+  "mediastack": "Global markets — Mediastack",
+};
+const GROUP_EN = { "Trong nước": "Vietnam", "Quốc tế": "International" };
+const CAT_EN = {
+  "Kinh tế Vĩ mô": "Macroeconomy", "Tin Thời sự": "Current affairs", "Tin Cập nhật": "Latest",
+  "Tin Chính phủ & Doanh nghiệp": "Government & business", "Tin Nổi Bật (Trang chủ)": "Top stories",
+  "Tin Nổi Bật Toàn Cầu": "Global top stories", "Doanh Nghiệp Quốc Tế": "International business",
+  "Vĩ Mô & Phố Wall": "Macro & Wall Street",
+  "Trái phiếu": "Bonds", "Vàng & Hàng hóa": "Gold & commodities", "Bất động sản": "Real estate",
+  "Quy định chứng khoán": "Securities rules",
+  "Fed - Chính sách tiền tệ": "Fed — policy", "Fed - Phát biểu & Điều trần": "Fed — testimony",
+  "ECB - Thông cáo & Phát biểu": "ECB — statements",
+  "Kinh doanh": "Business", "Tài chính ngân hàng": "Finance & banking",
+  "Chứng khoán": "Equities", "Doanh nghiệp": "Companies",
+};
+const ED_TEN = { vi: { sang: "Buổi sáng", chieu: "Buổi chiều" }, en: { sang: "Morning", chieu: "Afternoon" } };
+
+const I18N = {
+  vi: {
+    title: "Daily News — Bản tin kinh tế & thị trường",
+    tagline: "Tin kinh tế · tài chính · doanh nghiệp",
+    ph: "Tìm theo tiêu đề, nội dung hoặc nguồn tin…", aria_q: "Tìm kiếm tin",
+    btn_search: "Tìm kiếm", btn_filter: "Lọc tin", btn_apply: "Xem kết quả", btn_clear: "Xóa bộ lọc",
+    filter_title: "Lọc tin", lbl_source: "Nguồn tin", opt_all: "Tất cả nguồn", chip_sec: "Mục",
+    "opt_trong-nuoc": "Điểm tin vĩ mô & doanh nghiệp", opt_cafef: "CafeF", opt_cafebiz: "CafeBiz",
+    "opt_uae-news": "Tin nổi bật UAE", "opt_quoc-te": "Điểm tin vĩ mô toàn cầu", opt_mediastack: "Mediastack",
+    lbl_ed: "Phiên cập nhật", opt_ed_all: "Cả ngày", opt_sang: "Buổi sáng", opt_chieu: "Buổi chiều",
+    lbl_range: "Khoảng ngày", range_note: "— chỉ áp dụng cho tìm kiếm",
+    lbl_from: "Từ ngày", lbl_to: "Đến ngày", lbl_accent: "Phân biệt dấu tiếng Việt",
+    side_title: "Lịch sử bản tin", btn_history: "Lịch sử",
+    view_bi: "Song ngữ", view_toggle_title: "Xem cạnh nhau bản tiếng Việt và tiếng Anh",
+    day_dot: "Có bản dịch tiếng Anh và PDF",
+    loading_side: "Đang tải lịch sử…", loading_main: "Đang tải bản tin…",
+    kicker: "Bản tin thị trường",
+    seg_day: "Cả ngày", seg_sang: "Buổi sáng", seg_chieu: "Buổi chiều",
+    seg_none: "Chưa có",
+    count_items: function (n) { return n + " tin"; },
+    month: function (m, y) { return "Tháng " + m + "/" + y; },
+    month_count: function (n) { return n + " ngày"; },
+    meta_all: function (n) { return n + " tin trong ngày"; },
+    meta_filtered: function (shown, total, parts) {
+      return shown + " trên " + total + " tin" + (parts.length ? " · " + parts.join(" · ") : "");
+    },
+    /* Câu dẫn của ngày — viết như người kể, không phải nhãn máy móc.
+       Mọi con số đều lấy từ dữ liệu, không thêm bớt. */
+    lead_ngay: function (n, g) {
+      return "Hôm nay có <b>" + n + "</b> tin, phần lớn cập nhật trong bản chiều lúc <b>" + g + "</b>.";
+    },
+    lead_sang: function (n, g) {
+      return "Bản sáng lúc <b>" + g + "</b> gồm <b>" + n + "</b> tin vừa ghi nhận.";
+    },
+    lead_chieu: function (n, g, nSang, gSang) {
+      return "Bản chiều lúc <b>" + g + "</b> có <b>" + n + "</b> tin mới" +
+        (nSang ? " — bản sáng (" + gSang + ") vẫn xem được ở nút bên trên với <b>" + nSang + "</b> tin." : ".");
+    },
+    lead_filtered: function (shown, total, what) {
+      return "Đang lọc theo " + what + ": <b>" + shown + "</b> trong <b>" + total + "</b> tin của ngày.";
+    },
+    /* Nhãn trạng thái của nút phiên + chú thích đầy đủ khi rê chuột */
+    seg_count: function (n) { return n + " tin"; },
+    seg_tip: function (ten, n, g) { return ten + " · " + n + " tin" + (g ? " · cập nhật lúc " + g : " · chưa cập nhật"); },
+    note_all: "Bản tin trong ngày tổng hợp thông tin từ cả hai lần cập nhật sáng và chiều. Mỗi bài đều có nhãn phiên cập nhật.",
+    note_sang: function (g) { return "Chỉ gồm các tin ghi nhận trong phiên sáng" + (g ? " (cập nhật lúc " + g + ")" : "") + "."; },
+    note_chieu: function (g, hasSang) {
+      return "Chỉ gồm các tin ghi nhận trong phiên chiều" + (g ? " (cập nhật lúc " + g + ")" : "") +
+        (hasSang ? " — những tin đã có ở bản sáng không lặp lại." : ".");
+    },
+    day_prev: "Ngày trước", day_next: "Ngày sau", day_today: "Hôm nay",
+    ticker_label: "Số liệu trong ngày",
+    region_title: "Khu vực", lbl_region: "Khu vực",
+    region_all: "Tất cả",
+    region_trong_nuoc: "Tin trong nước",
+    region_quoc_te: "Tin quốc tế",
+    dom_label: "Trong nước", intl_label: "Quốc tế",
+    ed_s: "S", ed_c: "C",
+    ed_s_full: "Buổi sáng", ed_c_full: "Buổi chiều",
+    ed_yes_s: "Đã có tin buổi sáng",
+    ed_no_s: "Chưa có tin buổi sáng",
+    ed_yes_c: "Đã có tin buổi chiều",
+    ed_no_c: "Chưa có tin buổi chiều",
+    archive_ed_legend:
+      '<span class="legend__ed"><span class="edbadge is-on edbadge--sang">S</span><span class="legend__dim">sáng</span></span>' +
+      '<span class="legend__sep" aria-hidden="true">·</span>' +
+      '<span class="legend__ed"><span class="edbadge is-on edbadge--chieu">C</span><span class="legend__dim">chiều</span></span>',
+    ticker_stories: function (n) { return n + " tin trong ngày"; },
+    ticker_sources: function (n) { return n + " nguồn tin"; },
+    ticker_src_key: "Nguồn tin",
+    ticker_read: "Đọc hết", ticker_unit_min: "phút",
+    ticker_unit_story: "tin",
+    ticker_unit_source: "báo & trang tin",
+    ticker_trong_nuoc: function (n) { return "Trong nước " + n; },
+    ticker_quoc_te: function (n) { return "Quốc tế " + n; },
+    ticker_sang: function (n) { return "Sáng " + n; },
+    ticker_chieu: function (n) { return "Chiều " + n; },
+    quick_title: "Chuyên mục",
+    rail_title: "Công cụ",
+    takeaways_title: "Tóm tắt nhanh trong ngày",
+    takeaways_note: function (n) { return "Bốn tin mở đầu bản tin — đọc nhanh chỗ này rồi đi sâu vào từng mục."; },
+    takeaways_empty: "Chưa có tin phù hợp để tóm tắt.",
+    pdf_size: function (kb) { return kb >= 1024 ? (kb / 1024).toFixed(1) + " MB" : kb + " KB"; },
+    read_original: "Đọc bài gốc",
+    copy_link: "Sao chép liên kết",
+    copy_ok: "Đã sao chép liên kết bài viết.",
+    copy_fail: "Không sao chép được. Hãy mở bài gốc và sao chép từ đó.",
+    bookmark: "Lưu bài",
+    bookmark_added: "Đã lưu bài viết.",
+    bookmark_removed: "Đã bỏ lưu bài viết.",
+    saved_title: "Bài đã lưu",
+    day_label: function (n, nang) { return nang + " tin"; },
+    updated_at: function (g) { return "Cập nhật " + g; },
+    last_updated: function (g) { return "Cập nhật lần cuối " + g; },
+    no_update: "Chưa cập nhật",
+    stale_title: "Bản tin chưa được cập nhật hôm nay.",
+    stale_body: function (gio) { return "Bản mới nhất hiện có là bản lúc " + gio + ". Bản tin thường được cập nhật vào khoảng 8 giờ sáng và 17 giờ chiều mỗi ngày."; },
+    pdf_title: "Báo cáo PDF", pdf_sub: function (d) { return "Bản tin ngày " + d + " · 3 phiên bản"; },
+    dl_vi: "Tiếng Việt", dl_en: "Tiếng Anh", dl_bi: "Song ngữ",
+    dl_na: "Chưa có bản PDF",
+    dl_archive: "Lưu trữ",
+    dl_archive_hint: function (d) { return "Báo cáo ngày " + d + " nằm trong kho lưu trữ — mở trên GitHub"; },
+    dl_busy: "Đang mở tệp…",
+    dl_ok: "Tệp đang mở ở tab mới. Nếu không thấy, hãy kiểm tra trình chặn cửa sổ bật lên.",
+    dl_err: "Không mở được tệp.",
+    dl_missing: "Ngày này chưa có báo cáo PDF.",
+    retry: "Thử lại",
+    search_title: "Kết quả tìm kiếm",
+    search_h: function (q) { return "“" + q + "”"; },
+    search_meta: function (n, days, total, edName, range) {
+      return n + " tin trong " + days + " trên " + total + " ngày" + (edName ? " · chỉ bản " + edName : "") + range;
+    },
+    search_loading: "Đang tìm trong toàn bộ lịch sử…",
+    search_progress: function (n, t) { return "Đang tìm… " + n + "/" + t + " ngày"; },
+    search_none_title: "Không tìm thấy tin phù hợp",
+    search_none: "Thử dùng từ khóa ngắn hơn, hoặc bỏ chọn “Phân biệt dấu tiếng Việt”.",
+    more: function (n) { return "Xem thêm " + n + " tin"; },
+    empty_title: "Chưa có bản tin cho ngày này",
+    empty_text: "Bản tin được cập nhật vào buổi sáng và buổi chiều mỗi ngày.",
+    empty_cta: "Xem bản tin mới nhất",
+    empty_filter_title: "Không có tin phù hợp bộ lọc",
+    empty_filter_text: function (edName, secName) {
+      return "Ngày này không có tin" + (edName ? " trong " + edName : "") +
+        (secName ? " từ nguồn “" + secName + "”" : "") + ". Thử bỏ bớt điều kiện lọc.";
+    },
+    fail_title: "Không tải được bản tin",
+    fail_text: "Kết nối tới kho dữ liệu đang gián đoạn. Vui lòng thử lại.",
+    empty_archive: "Chưa có bản tin nào. Bản tin đầu tiên sẽ xuất hiện sau lần cập nhật kế tiếp.",
+    empty_side: "Chưa có bản tin",
+    untranslated: "Chưa dịch",
+    summary_no_en: "Bản tiếng Anh của tóm tắt này chưa có. Vui lòng đọc bản tiếng Việt hoặc mở bài gốc.",
+    chip_remove: "Bỏ điều kiện này",
+    footer_desc: "Bản tin kinh tế, tài chính và doanh nghiệp, cập nhật mỗi ngày bằng tiếng Việt và tiếng Anh.",
+    footer_note: "Nội dung được AI hỗ trợ tổng hợp từ các nguồn tin tham khảo. Vui lòng đọc bài viết gốc để xác minh thông tin. Nội dung không cấu thành khuyến nghị đầu tư.",
+    footer_meta: "© FTU-kudo · Bản tin được tạo tự động",
+  },
+  en: {
+    title: "Daily News — Markets & business briefing",
+    tagline: "Economy · Finance · Corporate News",
+    ph: "Search headlines, summaries or sources…", aria_q: "Search news",
+    btn_search: "Search", btn_filter: "Filters", btn_apply: "Show results", btn_clear: "Clear filters",
+    filter_title: "Filters", lbl_source: "Source", opt_all: "All sources", chip_sec: "Section",
+    "opt_trong-nuoc": "Vietnam macro & corporate", opt_cafef: "CafeF", opt_cafebiz: "CafeBiz",
+    "opt_uae-news": "UAE top stories", "opt_quoc-te": "Global macro", opt_mediastack: "Mediastack",
+    lbl_ed: "Edition", opt_ed_all: "Full day", opt_sang: "Morning", opt_chieu: "Afternoon",
+    lbl_range: "Date range", range_note: "— applies to keyword search only",
+    lbl_from: "From", lbl_to: "To", lbl_accent: "Match Vietnamese accents",
+    side_title: "Archive", btn_history: "Archive",
+    view_bi: "Side by side", view_toggle_title: "Show Vietnamese and English side by side",
+    day_dot: "English edition and PDF available",
+    loading_side: "Loading the archive…", loading_main: "Loading the briefing…",
+    kicker: "Market briefing",
+    seg_day: "Full day", seg_sang: "Morning", seg_chieu: "Afternoon",
+    seg_none: "None yet",
+    count_items: function (n) { return n + (n === 1 ? " story" : " stories"); },
+    month: function (m, y) { return MONTHS_EN[+m - 1] + " " + y; },
+    month_count: function (n) { return n + (n === 1 ? " day" : " days"); },
+    meta_all: function (n) { return n + (n === 1 ? " story" : " stories") + " that day"; },
+    meta_filtered: function (shown, total, parts) {
+      return shown + " of " + total + (parts.length ? " · " + parts.join(" · ") : "");
+    },
+    lead_ngay: function (n, g) {
+      return "That day brought <b>" + n + "</b> stories, most of them in the afternoon edition at <b>" + g + "</b>.";
+    },
+    lead_sang: function (n, g) {
+      return "The morning edition at <b>" + g + "</b> carries <b>" + n + "</b> stories.";
+    },
+    lead_chieu: function (n, g, nSang, gSang) {
+      return "The afternoon edition at <b>" + g + "</b> adds <b>" + n + "</b> new stories" +
+        (nSang ? " — the morning edition (" + gSang + ") is still one click away with <b>" + nSang + "</b> stories." : ".");
+    },
+    lead_filtered: function (shown, total, what) {
+      return "Filtered by " + what + ": <b>" + shown + "</b> of <b>" + total + "</b> stories that day.";
+    },
+    seg_count: function (n) { return n + (n === 1 ? " story" : " stories"); },
+    seg_tip: function (ten, n, g) { return ten + " · " + n + (n === 1 ? " story" : " stories") + (g ? " · updated " + g : " · not published yet"); },
+    note_all: "The daily briefing combines both updates — morning and afternoon. Every story is tagged with the edition it came from.",
+    note_sang: function (g) { return "Stories recorded in the morning edition" + (g ? " (updated " + g + ")" : "") + "."; },
+    note_chieu: function (g, hasSang) {
+      return "Stories recorded in the afternoon edition" + (g ? " (updated " + g + ")" : "") +
+        (hasSang ? " — anything already in the morning edition is not repeated." : ".");
+    },
+    day_prev: "Previous day", day_next: "Next day", day_today: "Latest",
+    ticker_label: "Today's figures",
+    region_title: "Region", lbl_region: "Region",
+    region_all: "All",
+    region_trong_nuoc: "Domestic news",
+    region_quoc_te: "International news",
+    dom_label: "Domestic", intl_label: "International",
+    ed_s: "M", ed_c: "A",
+    ed_s_full: "Morning", ed_c_full: "Afternoon",
+    ed_yes_s: "Morning edition available",
+    ed_no_s: "No morning edition yet",
+    ed_yes_c: "Afternoon edition available",
+    ed_no_c: "No afternoon edition yet",
+    archive_ed_legend:
+      '<span class="legend__ed"><span class="edbadge is-on edbadge--sang">M</span><span class="legend__dim">morning</span></span>' +
+      '<span class="legend__sep" aria-hidden="true">·</span>' +
+      '<span class="legend__ed"><span class="edbadge is-on edbadge--chieu">A</span><span class="legend__dim">afternoon</span></span>',
+    ticker_stories: function (n) { return n + " stories today"; },
+    ticker_sources: function (n) { return n + " sources"; },
+    ticker_src_key: "Sources",
+    ticker_read: "Read time", ticker_unit_min: "min",
+    ticker_unit_story: "stories",
+    ticker_unit_source: "outlets",
+    ticker_trong_nuoc: function (n) { return "Domestic " + n; },
+    ticker_quoc_te: function (n) { return "World " + n; },
+    ticker_sang: function (n) { return "Morning " + n; },
+    ticker_chieu: function (n) { return "Afternoon " + n; },
+    quick_title: "Sections",
+    rail_title: "Tools",
+    takeaways_title: "Key takeaways",
+    takeaways_note: function (n) { return "The first four stories of the briefing — skim these, then dive into the sections."; },
+    takeaways_empty: "No story available for a summary yet.",
+    pdf_size: function (kb) { return kb >= 1024 ? (kb / 1024).toFixed(1) + " MB" : kb + " KB"; },
+    read_original: "Read original",
+    copy_link: "Copy link",
+    copy_ok: "Link copied.",
+    copy_fail: "Could not copy. Open the original and copy from there.",
+    bookmark: "Save story",
+    bookmark_added: "Story saved.",
+    bookmark_removed: "Story removed.",
+    saved_title: "Saved stories",
+    day_label: function (n) { return n + (n === 1 ? " story" : " stories"); },
+    updated_at: function (g) { return "Updated " + g; },
+    last_updated: function (g) { return "Last updated " + g; },
+    no_update: "Not published yet",
+    stale_title: "Today's edition has not been updated yet.",
+    stale_body: function (gio) { return "The latest available edition was published at " + gio + ". New editions usually arrive around 8am and 5pm (Vietnam time)."; },
+    pdf_title: "PDF report", pdf_sub: function (d) { return "Briefing for " + d + " · 3 editions"; },
+    dl_vi: "Vietnamese", dl_en: "English", dl_bi: "Bilingual",
+    dl_na: "Not available",
+    dl_archive: "Archive",
+    dl_archive_hint: function (d) { return "Report for " + d + " is in the archive — opens on GitHub"; },
+    dl_busy: "Opening the file…",
+    dl_ok: "The file is opening in a new tab. If nothing happens, check your pop-up blocker.",
+    dl_err: "Could not open the file.",
+    dl_missing: "No PDF report for this day yet.",
+    retry: "Try again",
+    search_title: "Search results",
+    search_h: function (q) { return "“" + q + "”"; },
+    search_meta: function (n, days, total, edName, range) {
+      return n + (n === 1 ? " story" : " stories") + " across " + days + " of " + total + " days" +
+        (edName ? " · " + edName + " edition only" : "") + range;
+    },
+    search_loading: "Searching the whole archive…",
+    search_progress: function (n, t) { return "Searching… " + n + "/" + t + " days"; },
+    search_none_title: "No matching stories",
+    search_none: "Try a shorter keyword, or untick “Match Vietnamese accents”.",
+    more: function (n) { return "Show " + n + " more"; },
+    empty_title: "No briefing for this day",
+    empty_text: "Briefings are published every morning and afternoon.",
+    empty_cta: "Go to the latest briefing",
+    empty_filter_title: "No stories match these filters",
+    empty_filter_text: function (edName, secName) {
+      return "This day has no stories" + (edName ? " in the " + edName + " edition" : "") +
+        (secName ? " from “" + secName + "”" : "") + ". Try removing a filter.";
+    },
+    fail_title: "Could not load the briefing",
+    fail_text: "The data store is unreachable. Please try again.",
+    empty_archive: "No briefings yet. The first one will appear after the next scheduled update.",
+    empty_side: "No briefings yet",
+    untranslated: "Not translated",
+    summary_no_en: "The English summary for this story is not ready yet. Read the Vietnamese version or open the original article.",
+    chip_remove: "Remove this filter",
+    footer_desc: "Economics, finance and business news, published daily in Vietnamese and English.",
+    footer_note: "Content is AI-assisted and compiled from reference sources. Please read the original article to verify. Nothing here constitutes investment advice.",
+    footer_meta: "© FTU-kudo · Briefings are generated automatically",
+  },
+};
+
+/* ------------------------------ Tiện ích ------------------------------ */
+const $ = function (id) { return document.getElementById(id); };
+const state = {
+  days: [], info: {}, cache: {}, shown: 150,
+  sec: "", ed: "", region: "", lang: "vi",
+  view: "single",       // "single" = một ngôn ngữ · "bilingual" = VI trái / EN phải
+};
+const RE_VN = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+
+function t(key) {
+  const v = I18N[state.lang][key];
+  if (v === undefined) return "";
+  return typeof v === "function" ? v.apply(null, Array.prototype.slice.call(arguments, 1)) : v;
+}
+
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function safeUrl(u) { return /^https?:\/\//i.test(u || "") ? u : ""; }
+
+function fmtDate(iso) {                       // 2026-12-07 → 07/12/2026 | 07 Dec 2026
+  const [y, m, d] = iso.split("-");
+  return state.lang === "en" ? d + " " + MONTHS_EN[+m - 1] + " " + y : d + "/" + m + "/" + y;
+}
+function fmtShort(iso) {                      // 2026-12-07 → 07/12 | 07 Dec
+  const [, m, d] = iso.split("-");
+  return state.lang === "en" ? d + " " + MONTHS_EN[+m - 1] : d + "/" + m;
+}
+function thu(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return THU[state.lang][new Date(y, m - 1, d).getDay()];
+}
+/* Chuẩn hóa để so khớp: accents=false → bỏ dấu (lai suat == lãi suất).
+   Trả về cả bảng ánh xạ vị trí để tô sáng đúng chỗ trên chuỗi gốc. */
+function fold(s, accents) {
+  let out = "";
+  const map = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    let r;
+    if (accents) r = c.toLowerCase();
+    else if (c === "đ" || c === "Đ") r = "d";
+    else r = c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    for (let j = 0; j < r.length; j++) { out += r[j]; map.push(i); }
+  }
+  return { text: out, map: map };
+}
+/* Cú pháp: "a b" = đúng cụm · a b = có cả a và b · a | b = có a hoặc b */
+function parseQuery(q) {
+  return q.split("|").map(function (alt) {
+    const terms = [];
+    const re = /"([^"]+)"|(\S+)/g;
+    let m;
+    while ((m = re.exec(alt))) {
+      const x = (m[1] || m[2] || "").trim();
+      if (x) terms.push(x);
+    }
+    return terms;
+  }).filter(function (arr) { return arr.length; });
+}
+function foldQuery(alts, accents) {
+  return alts.map(function (terms) { return terms.map(function (x) { return fold(x, accents).text; }); });
+}
+function itemHay(it, accents) {
+  const k = accents ? "_h1" : "_h0";
+  if (it[k] === undefined) {
+    it[k] = fold([
+      it.title, it.summary, it.category, it.source,
+      it.title_en, it.summary_en, CAT_EN[it.category] || "",
+    ].join(" \n "), accents).text;
+  }
+  return it[k];
+}
+function itemMatches(it, foldedAlts, accents) {
+  const hay = itemHay(it, accents);
+  return foldedAlts.some(function (terms) {
+    return terms.every(function (x) { return hay.indexOf(x) !== -1; });
+  });
+}
+function highlight(text, terms, accents) {
+  if (!text) return "";
+  if (!terms || !terms.length) return esc(text);
+  const f = fold(text, accents);
+  const ranges = [];
+  terms.forEach(function (x) {
+    if (!x) return;
+    let p = 0;
+    while ((p = f.text.indexOf(x, p)) !== -1) {
+      ranges.push([f.map[p], f.map[p + x.length - 1] + 1]);
+      p += x.length;
+    }
+  });
+  if (!ranges.length) return esc(text);
+  ranges.sort(function (a, b) { return a[0] - b[0]; });
+  const merged = [ranges[0].slice()];
+  for (let i = 1; i < ranges.length; i++) {
+    const last = merged[merged.length - 1];
+    if (ranges[i][0] <= last[1] || /^\s*$/.test(text.slice(last[1], ranges[i][0]))) last[1] = Math.max(last[1], ranges[i][1]);
+    else merged.push(ranges[i].slice());
+  }
+  let out = "", pos = 0;
+  merged.forEach(function (r) {
+    out += esc(text.slice(pos, r[0])) + "<mark>" + esc(text.slice(r[0], r[1])) + "</mark>";
+    pos = r[1];
+  });
+  return out + esc(text.slice(pos));
+}
+
+/* Ưu tiên tin vĩ mô – kinh tế – doanh nghiệp, đẩy tin xã hội / giải trí xuống cuối */
+const KT_CAT = {
+  "Kinh tế Vĩ mô": 1, "Kinh doanh": 1, "Doanh Nghiệp Quốc Tế": 1, "Vĩ Mô & Phố Wall": 1,
+  "Trái phiếu": 1, "Vàng & Hàng hóa": 1, "Bất động sản": 1, "Quy định chứng khoán": 1,
+  "Tiền tệ": 1, "Lãi suất": 1, "Doanh nghiệp": 1, "Chứng khoán": 1, "Tài chính ngân hàng": 1,
+};
+const KT_RE = /(lãi suất|tỷ giá|lạm phát|gdp|ngân hàng|tín dụng|chứng khoán|cổ phiếu|trái phiếu|doanh nghiệp|doanh thu|lợi nhuận|đầu tư|thương mại|xuất khẩu|thuế|ngân sách|bất động sản|giá vàng|giá dầu|inflation|interest rate|tariff|fed|ecb|stocks?|bank|bond|earnings|revenue|profit|investment|merger|wall street)/i;
+const XH_RE = /(huân chương|dũng cảm|áp thấp nhiệt đới|không khí lạnh|nắng nóng|mưa lớn|ngập lụt|lũ lụt|động đất|sạt lở|tử vong|thiệt mạng|tai nạn giao thông|án mạng|giết người|hầu tòa|phiên tòa|showbiz|nghệ sĩ|ca sĩ|diễn viên|hoa hậu|bóng đá|cầu thủ|thể thao|phim truyền hình|lễ hội|triển lãm quốc phòng|khí tài|tàu ngầm|du lịch|ẩm thực|đám cưới|kết hôn|ly hôn|shooter|shooting|murder|homicide|subway|chef|refugee|protest|funeral|celebrity|actor|actress|singer|wedding|divorce|weather|storm|flood|earthquake|wildfire|hurricane|typhoon|renames)/i;
+
+function rankItem(it, secId) {
+  if (KT_CAT[it.category] || secId === "cafef" || secId === "cafebiz" || secId === "mediastack" || secId === "uae-news") return 0;
+  if (XH_RE.test(it.title || "")) return 3;
+  if (KT_RE.test((it.title || "") + " " + (it.summary || ""))) return 1;
+  return 2;
+}
+
+/* --------------------------- Phiên & nhãn --------------------------- */
+function edFromGenerated(g) { const m = /^\s*(\d{1,2}):\d{2}/.exec(g || ""); return m && +m[1] >= 12 ? "chieu" : "sang"; }
+function hhmm(g) { const m = /(\d{1,2}:\d{2})/.exec(g || ""); return m ? m[1] : ""; }
+function edName(e) { return ED_TEN[state.lang][e]; }
+function catName(c) { return state.lang === "en" ? (CAT_EN[c] || c) : c; }
+function secTitle(s) { return state.lang === "en" ? (SEC_EN[s.id] || s.title) : s.title; }
+function groupName(g) { return state.lang === "en" ? (GROUP_EN[g] || String(g)) : String(g); }
+
+/* ------------------------------ Dữ liệu ------------------------------ */
+async function fetchJson(url, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(url + " → HTTP " + r.status);
+  return r.json();
+}
+
+async function loadDay(date) {
+  if (state.cache[date]) return state.cache[date];
+  const d = await fetchJson("data/" + date + ".json");
+  if (!d.editions || !Object.keys(d.editions).length) {        // dữ liệu cũ: suy phiên từ giờ tổng hợp
+    d.editions = {}; d.editions[edFromGenerated(d.generated_at)] = { generated_at: d.generated_at || "" };
+  }
+  const dflt = Object.keys(d.editions)[0];
+  d._n = { sang: 0, chieu: 0 };
+  (d.sections || []).forEach(function (s) {
+    (s.items || []).forEach(function (it) {
+      if (it.ed !== "sang" && it.ed !== "chieu") it.ed = dflt;
+      d._n[it.ed]++;
+      ["time", "category", "title", "source", "summary", "link", "title_en", "summary_en"].forEach(function (k) {
+        it[k] = (it[k] || "").normalize("NFC");
+      });
+    });
+  });
+  state.cache[date] = d;
+  return d;
+}
+
+async function loadMany(dates, onProgress) {
+  let next = 0, done = 0;
+  async function worker() {
+    while (next < dates.length) {
+      const d = dates[next++];
+      try { await loadDay(d); } catch (e) { /* ngày lỗi: bỏ qua, vẫn hiện kết quả của ngày khác */ }
+      done++;
+      onProgress(done, dates.length);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(8, dates.length) }, worker));
+}
+
+/* ------------------------------ Điều hướng ------------------------------ */
+function getParams() { return new URLSearchParams(location.hash.replace(/^#/, "")); }
+function dayHref(d, ed) {
+  const e = ed === undefined ? state.ed : ed;
+  return "#d=" + d + (e ? "&e=" + e : "") + (state.sec ? "&s=" + encodeURIComponent(state.sec) : "") +
+    (state.region ? "&r=" + state.region : "") +
+    (state.lang === "en" ? "&l=en" : "") + (state.view === "bilingual" ? "&v=bi" : "");
+}
+/* Đổi khu vực, giữ nguyên ngày / phiên / bộ lọc đang có */
+function regionHref(date, region) {
+  const p = getParams();
+  p.set("d", date);
+  if (region) p.set("r", region); else p.delete("r");
+  return "#" + p.toString();
+}
+function go(params) {
+  if (state.lang === "en") params.set("l", "en"); else params.delete("l");
+  if (state.view === "bilingual") params.set("v", "bi"); else params.delete("v");
+  const before = location.hash.replace(/^#/, ""), after = params.toString();
+  if (before === after) route(); else location.hash = after;
+}
+function readLang(p) {
+  let l = p.get("l");
+  if (l !== "vi" && l !== "en") { try { l = localStorage.getItem("lang"); } catch (e) { l = null; } }
+  return l === "en" ? "en" : "vi";
+}
+function saveLang(l) { try { localStorage.setItem("lang", l); } catch (e) { /* trình duyệt chặn lưu trữ */ } }
+
+/* Hai thanh dính có chiều cao thay đổi → cập nhật biến để sidebar dính đúng chỗ */
+function capNhatChieuCaoHeader() {
+  const m = document.querySelector(".masthead");
+  if (m) document.documentElement.style.setProperty("--stack-h", m.offsetHeight + "px");
+}
+window.addEventListener("resize", capNhatChieuCaoHeader);
+
+function applyStatic() {
+  const L = I18N[state.lang];
+  document.documentElement.lang = state.lang;
+  document.title = L.title;
+  document.querySelectorAll("[data-i18n]").forEach(function (el) {
+    const k = el.getAttribute("data-i18n");
+    if (typeof L[k] === "string") el.textContent = L[k];
+  });
+  document.querySelectorAll("[data-i18n-ph]").forEach(function (el) { el.setAttribute("placeholder", L[el.getAttribute("data-i18n-ph")]); });
+  document.querySelectorAll("[data-i18n-aria]").forEach(function (el) { el.setAttribute("aria-label", L[el.getAttribute("data-i18n-aria")]); });
+  document.querySelectorAll("[data-i18n-title]").forEach(function (el) { el.setAttribute("title", L[el.getAttribute("data-i18n-title")]); });
+  document.querySelectorAll("#langbar button").forEach(function (b) {
+    b.setAttribute("aria-pressed", b.getAttribute("data-lang") === state.lang ? "true" : "false");
+  });
+  // Chú giải nhãn phiên (S sáng · C chiều / M morning · A afternoon) cần in đậm + tô màu
+  // hai nhãn, nên dựng bằng HTML thay vì textContent như các khóa data-i18n khác.
+  document.querySelectorAll("[data-i18n-html]").forEach(function (el) {
+    const k = el.getAttribute("data-i18n-html");
+    if (typeof L[k] === "string") el.innerHTML = L[k];
+  });
+  const bv = $("btnview");
+  if (bv) {
+    bv.setAttribute("aria-pressed", state.view === "bilingual" ? "true" : "false");
+  }
+  document.documentElement.classList.toggle("is-bilingual", state.view === "bilingual");
+  capNhatChieuCaoHeader();
+}
+
+function switchLang(l) {
+  saveLang(l);
+  const p = getParams();
+  state.lang = l;
+  go(p);
+}
+
+/* Khu vực của một mục tin — suy từ group thật trong dữ liệu, không gán tay. */
+const REGION_OF = { "trong-nuoc": "dom", "cafef": "dom", "cafebiz": "dom", "quoc-te": "intl", "mediastack": "intl", "uae-news": "intl" };   // UAE nằm ở tab Tin quốc tế cho tới khi Phase 5 thêm tab UAE
+function khuVucSection(id, group) {
+  if (REGION_OF[id]) return REGION_OF[id];
+  return /quốc tế|international|global/i.test(String(group || "")) ? "intl" : "dom";
+}
+
+/* Đếm số tin của từng khu vực trong một ngày, tôn trọng bộ lọc phiên đang bật */
+function demKhuVuc(data) {
+  const dem = { dom: 0, intl: 0 };
+  ((data && data.sections) || []).forEach(function (s) {
+    const r = khuVucSection(s.id, s.group);
+    dem[r] += (s.items || []).filter(function (it) { return !state.ed || it.ed === state.ed; }).length;
+  });
+  return dem;
+}
+
+/* ------------------------------ Chỉ báo thị trường ------------------------------ */
+/* Không bịa chỉ số: mọi con số ở dải này suy ra trực tiếp từ dữ liệu bản tin
+   của ngày đang mở (số tin, số nguồn, tỉ lệ trong nước / quốc tế, từng phiên).
+   Nếu sau này nguồn dữ liệu có thêm chỉ số thị trường thật, chỉ cần thêm vào
+   mang NUM ben dưới. */
+const TICKER_SRC = ["trong-nuoc", "quoc-te", "cafef", "cafebiz", "mediastack", "uae-news"];
+
+function demNguon(data) {
+  const set = {};
+  (data.sections || []).forEach(function (s) {
+    s.items.forEach(function (it) { if (it.source) set[it.source] = 1; });
+  });
+  return Object.keys(set).length;
+}
+
+/* Thời lượng đọc ước tính: đếm chữ thật của tiêu đề + tóm tắt trong ngày,
+   chia theo tốc độ đọc 200 chữ/phút. Chỉ để định hướng, không phải số liệu bịa. */
+function phutDoc(data) {
+  let chu = 0;
+  ((data && data.sections) || []).forEach(function (s0) {
+    (s0.items || []).forEach(function (it) {
+      chu += String(it.title || "").split(/\s+/).length;
+      chu += String(it.summary || "").split(/\s+/).length;
+    });
+  });
+  return Math.max(1, Math.round(chu / 200));
+}
+
+function tickerMetrics(data) {
+  const n = data._n || { sang: 0, chieu: 0 };
+  const total = n.sang + n.chieu;
+  const theoSection = function (id) {
+    const s = (data.sections || []).filter(function (x) { return x.id === id; })[0];
+    return s ? s.items.length : 0;
+  };
+  // Mỗi ô đọc thành một cụm "nhãn · số · đơn vị". Không lặp lại ô sáng/chiều nữa:
+  // giờ và số tin của từng phiên đã nằm ngay trong nút chọn phiên ở đầu ngày.
+  return [
+    { k: t("seg_day"), v: total, sub: t("ticker_unit_story"), tone: "" },
+    { k: t("ticker_read"), v: phutDoc(data), sub: t("ticker_unit_min"), tone: "" },
+    { k: t("opt_trong-nuoc"), v: theoSection("trong-nuoc"), sub: t("ticker_unit_story"), tone: "" },
+    { k: t("opt_quoc-te"), v: theoSection("quoc-te"), sub: t("ticker_unit_story"), tone: "quoc-te" },
+    { k: t("ticker_src_key"), v: demNguon(data), sub: t("ticker_unit_source"), tone: "" },
+  ];
+}
+
+function tickerRow(date) {
+  const d0 = date || state.d;
+  const data = d0 ? state.cache[d0] : null;
+  if (!data) return "";
+  return tickerMetrics(data).map(function (m) {
+    return '<div class="tick' + (m.tone ? " tick--" + m.tone : "") + '">' +
+      '<span class="tick__k">' + esc(m.k) + "</span>" +
+      '<span class="tick__v num">' + esc(String(m.v)) + "</span>" +
+      '<span class="tick__sub">' + esc(m.sub) + "</span>" +
+    "</div>";
+  }).join("");
+}
+
+function renderTicker(date) {
+  const box = $("tickerinner");
+  if (!box) return;
+  const html = tickerRow(date || state.d);
+  box.innerHTML = '<span class="ticker__label">' + esc(t("ticker_label")) + "</span>" + html;
+  const bar = $("ticker");
+  if (bar) bar.hidden = !html;
+}
+
+/* ------------------------------ Lọc nhanh theo chuyên mục ------------------------------ */
+/* Các mục thật của bản tin (không phải chuyên mục tự đặt), kèm số tin của ngày. */
+function renderQuicks(date) {
+  const box = $("quicks");
+  if (!box) return;
+  const d0 = date || state.d;
+  const data = d0 ? state.cache[d0] : null;
+  if (!data) { box.innerHTML = ""; return; }
+  const rows = (data.sections || []).map(function (s) {
+    const on = state.sec === s.id;
+    return '<a class="quick' + (on ? " is-active" : "") + '" href="' +
+      esc(dayHref(d0).replace(/([?&])?s=[^&]*/g, "").replace(/[?&]$/, "")) +
+      (s.id ? "&s=" + encodeURIComponent(s.id) : "") + '"' + (on ? ' aria-current="true"' : "") + ">" +
+      "<span>" + esc(secTitle(s)) + "</span>" +
+      '<span class="quick__n num">' + s.items.length + "</span></a>";
+  }).join("");
+  box.innerHTML = '<h3 class="quicks__title">' + esc(t("quick_title")) + "</h3>" + rows;
+}
+
+/* ------------------------------ Cột phải: công cụ ------------------------------ */
+function takeawayItems(data, n) {
+  const all = [];
+  (data.sections || []).forEach(function (s) {
+    s.items.forEach(function (it) { all.push({ it: it, sec: s }); });
+  });
+  return all.slice(0, n);
+}
+
+function railTakeaways(data) {
+  const items = takeawayItems(data, 4);
+  if (!items.length) return '<p class="rail__note">' + esc(t("takeaways_empty")) + "</p>";
+  return '<ol class="takes">' + items.map(function (o) {
+    const it = o.it;
+    const label = state.lang === "en" ? (it.title_en || it.title) : it.title;
+    return "<li>" +
+      '<a href="' + esc(safeUrl(it.link) || "#") + '" target="_blank" rel="noopener noreferrer">' + esc(label) + "</a>" +
+      '<span class="takes__meta num">' + esc(it.source || "") + (gioTin(it).gio ? " · " + esc(gioTin(it).gio) : "") + "</span>" +
+    "</li>";
+  }).join("") + "</ol>" +
+    '<p class="rail__note">' + esc(t("takeaways_note", items.length)) + "</p>";
+}
+
+/* Đọc kích thước tệp PDF để hiện dung lượng thật (không đoán). */
+function ganKichThuocPdf() {
+  document.querySelectorAll("[data-size]").forEach(function (el) {
+    fetch(el.getAttribute("data-size"), { method: "HEAD", cache: "force-cache" })
+      .then(function (r) {
+        if (!r.ok) return;
+        const n = Number(r.headers.get("content-length"));
+        if (n > 0) el.textContent = t("pdf_size", Math.round(n / 1024));
+      })
+      .catch(function () { /* giữ trạng thái trống, không bịa dung lượng */ });
+  });
+}
+
+function renderRail(date0) {
+  const box = $("rail");
+  if (!box) return;
+  const date = date0 || state.d;
+  if (!date) { box.innerHTML = ""; return; }
+  const data = state.cache[date];
+  box.innerHTML = data
+    ? '<section class="railcard"><h2 class="railcard__title">' + esc(t("takeaways_title")) + "</h2>" +
+        railTakeaways(data) + "</section>" +
+      '<section class="railcard"><h2 class="railcard__title">' + esc(t("pdf_title")) + "</h2>" +
+        pdfCard(date) + "</section>"
+    : '<section class="railcard"><h2 class="railcard__title">' + esc(t("pdf_title")) + "</h2>" + pdfCard(date) + "</section>";
+  ganSuKienTai();
+  ganKichThuocPdf();
+}
+
+/* ------------------------------ Lịch sử ------------------------------ */
+function renderSide(active) {
+  const byMonth = {};
+  state.days.forEach(function (d) { (byMonth[d.slice(0, 7)] = byMonth[d.slice(0, 7)] || []).push(d); });
+  const months = Object.keys(byMonth).sort().reverse();
+  const activeMonth = active ? active.slice(0, 7) : months[0];
+  $("sidelist").innerHTML = months.map(function (m) {
+    const rows = byMonth[m].map(function (d) {
+      const inf = state.info[d] || {};
+      const co = pdfCho(d);
+      // Dot luôn xuất hiện (ẩn đi nếu ngày chưa có PDF Song ngữ/EN) để cột S/C các hàng thẳng hàng.
+      const dotCo = !!(co.en || co.bilingual);
+      const dot = '<span class="dayrow__dot' + (dotCo ? "" : " dayrow__dot--off") + '"' +
+        (dotCo ? ' title="' + esc(t("day_dot")) + '"' : ' aria-hidden="true"') + "></span>";
+      // Nhãn S/C phản ánh dữ liệu thật: có tin của phiên đó hay chưa.
+      const eds = inf.editions || [];
+      const nSang = inf.ed_counts ? inf.ed_counts.sang : (eds.indexOf("sang") !== -1 ? 1 : 0);
+      const nChieu = inf.ed_counts ? inf.ed_counts.chieu : (eds.indexOf("chieu") !== -1 ? 1 : 0);
+      const badge = function (co1, ky, ten, day) {
+        const on = co1 > 0;
+        return '<span class="edbadge' + (on ? " is-on" : "") + '" title="' +
+          esc(t(on ? "ed_yes_" + ky : "ed_no_" + ky)) + '">' + esc(t(day)) + "</span>";
+      };
+      return '<a class="dayrow' + (d === active ? " is-active" : "") + '" href="' + dayHref(d) + '"' +
+        (d === active ? ' aria-current="page"' : "") + ">" +
+        '<span class="dayrow__main"><span class="dayrow__date">' + fmtShort(d) +
+          '</span><span class="dayrow__week">' + thu(d) + "</span></span>" +
+        '<span class="dayrow__meta">' + dot +
+          '<span class="edbadges">' + badge(nSang, "s", "ed_s_full", "ed_s") + badge(nChieu, "c", "ed_c_full", "ed_c") + "</span>" +
+          '<span class="dayrow__count num">' + (inf.count || "") + "</span></span></a>";
+    }).join("");
+    return '<details class="month"' + (m === activeMonth ? " open" : "") + ">" +
+      '<summary class="month__head">' +
+        '<svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>' +
+        "<span>" + t("month", m.slice(5), m.slice(0, 4)) + "</span>" +
+        '<span class="month__count">' + t("month_count", byMonth[m].length) + "</span>" +
+      "</summary>" + '<div class="month__days">' + rows + "</div></details>";
+  }).join("");
+}
+
+function skeletonSide() {
+  let h = "";
+  for (let k = 0; k < 7; k++) h += '<span class="sk sk--day"></span>';
+  return h;
+}
+
+/* ------------------------------ Một tin ------------------------------ */
+function gioTin(it) {
+  const m = /^(\d{2}\/\d{2}\/\d{4})\s+(\d{2}:\d{2})$/.exec((it.time || "").trim());
+  return m ? { gio: m[2], ngay: m[1] } : { gio: it.time || "", ngay: "" };
+}
+
+/* Cấu trúc một tin (thứ tự đọc của báo kinh tế):
+   dòng nhãn (chuyên mục · nguồn · giờ · phiên) → tiêu đề → tóm tắt → hành động.
+   lang: "vi" | "en" — chế độ song ngữ truyền vào để dựng hai cột độc lập. */
+function itemHtml(it, hl, opts) {
+  const terms = hl ? hl.terms : [], acc = hl ? hl.accents : false;
+  const lang = (opts && opts.lang) || state.lang;
+  const en = lang === "en";
+  const url = safeUrl(it.link);
+  const title = highlight(en ? (it.title_en || it.title) : it.title, terms, acc);
+  const titleHtml = url
+    ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + title + "</a>"
+    : title;
+  const g = gioTin(it);
+  const cat = it.category ? highlight(catName(it.category), terms, acc) : "";
+  const src = it.source ? highlight(it.source, terms, acc) : "";
+  const sep = '<span class="story__sep" aria-hidden="true">·</span>';
+
+  // Dòng nhãn trên cùng: chuyên mục (đậm, có màu) → nguồn → giờ → phiên
+  const meta = [];
+  if (cat) meta.push('<span class="story__cat" data-cat="' + esc(it.category) + '">' + cat + "</span>");
+  if (src) meta.push('<span class="story__src">' + src + "</span>");
+  if (g.gio) meta.push('<span class="story__time num">' + esc(g.gio) + "</span>");
+  if (it.ed === "sang" || it.ed === "chieu") {
+    meta.push('<span class="story__ed story__ed--' + esc(it.ed) + '">' + ED_TEN[lang][it.ed] + "</span>");
+  }
+  // Bản tiếng Anh: thiếu bản dịch thì báo rõ, KHÔNG hiển thị câu tiếng Việt thay thế.
+  const thieuTomTatEn = en && !(it.summary_en && String(it.summary_en).trim());
+  const pending = en && ((!it.title_en && RE_VN.test(it.title)) ||
+                         (thieuTomTatEn && RE_VN.test(it.summary || "")));
+  if (pending) meta.push('<span class="story__flag">' + esc(t("untranslated")) + "</span>");
+
+  const summary = en
+    ? (thieuTomTatEn ? "" : highlight(it.summary_en, terms, acc))
+    : highlight(it.summary, terms, acc);
+  const acts = url
+    ? '<div class="story__acts">' +
+        '<a class="act" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(t("read_original")) + '" aria-label="' + esc(t("read_original")) + '">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>' +
+        '<button type="button" class="act" data-copy="' + esc(url) + '" title="' + esc(t("copy_link")) + '" aria-label="' + esc(t("copy_link")) + '">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5H6a1 1 0 0 0-1 1v9"/></svg></button>' +
+        '<button type="button" class="act" data-save="' + esc(url) + '" data-label="' + esc(title.replace(/<[^>]+>/g, "")) + '" title="' + esc(t("bookmark")) + '" aria-label="' + esc(t("bookmark")) + '" aria-pressed="false">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6 4h12v17l-6-4.5L6 21z"/></svg></button>' +
+      "</div>"
+    : "";
+
+  return '<article class="story' + (opts && opts.lead ? " story--lead" : "") + '">' +
+    '<div class="story__meta">' + meta.join(sep) + "</div>" +
+    '<h3 class="story__headline">' + titleHtml + "</h3>" +
+    (summary ? '<p class="story__summary">' + summary + "</p>" : "") +
+    (thieuTomTatEn ? '<p class="story__summary story__summary--pending">' + esc(t("summary_no_en")) + "</p>" : "") +
+    acts +
+  "</article>";
+}
+
+/* Chế độ song ngữ: một hàng, tiếng Việt bên trái — tiếng Anh bên phải.
+   Dùng CÙNG dữ liệu (it.title / it.title_en), không nhân đôi JSON. */
+function biHtml(it, hl, opts) {
+  const lead = opts && opts.lead;
+  // Số dòng tiêu đề lớn nhất của hai cột (ước lượng theo bề ngang thật của cột) — CSS dùng con số
+  // này để kéo tiêu đề bên ngắn cao bằng bên dài, nhờ đó TÓM TẮT và HÀNG NÚT hai bên thẳng hàng.
+  const dong = Math.max(1, Math.min(4, Math.max(uocDong(it.title), uocDong(it.title_en || it.title))));
+  return '<article class="story story--bi' + (lead ? " story--lead" : "") + '"' +
+             ' style="--bi-head-lines: ' + dong + '">' +
+      '<div class="story__col story__col--vi" lang="vi">' +
+        itemHtml(it, hl, { lang: "vi", lead: lead }) +
+      "</div>" +
+      '<div class="story__col story__col--en" lang="en">' +
+        itemHtml(it, hl, { lang: "en", lead: lead }) +
+      "</div>" +
+    "</article>";
+}
+
+/* Ước lượng số dòng của một tiêu đề 19px trong cột song ngữ.
+   Cột rộng cỡ 34 ký tự ở màn 1280px và ~40 ký tự khi cửa sổ rộng ra; tiêu đề tiếng Việt nhiều dấu
+   nên tính 1,05 ký tự cho mỗi "ô" để không đo thiếu. Chỉ dùng để chọn chiều cao tối thiểu —
+   sai lệch nhỏ không ảnh hưởng, vì CSS chỉ lấy số lớn hơn giữa hai cột. */
+const BI_CO_TIEU_DE = 34;
+function uocDong(t) {
+  const chuoi = String(t || "").replace(/<[^>]+>/g, "").trim();
+  if (!chuoi) return 1;
+  const oChu = chuoi.length * 1.05;
+  const dong = Math.ceil(oChu / BI_CO_TIEU_DE);
+  return Math.max(1, Math.min(4, dong));
+}
+
+/* Chọn cách dựng một tin theo chế độ đang bật */
+function moTa(it, hl, opts) {
+  return state.view === "bilingual" ? biHtml(it, hl, opts) : itemHtml(it, hl, opts);
+}
+
+/* ------------------------------ Đầu ngày ------------------------------ */
+function gioPhien(has, e) { return has[e] && hhmm(has[e].generated_at) ? hhmm(has[e].generated_at) : ""; }
+
+function sessions(date, has, n, countFiltered) {
+  const defs = [
+    ["", t("seg_day"), (countFiltered === undefined ? n.sang + n.chieu : countFiltered), "", true],
+    ["sang", t("seg_sang"), n.sang, gioPhien(has, "sang"), !!has.sang],
+    ["chieu", t("seg_chieu"), n.chieu, gioPhien(has, "chieu"), !!has.chieu],
+  ];
+  const segs = defs.map(function (d) {
+    const on = state.ed === d[0];
+    // Giờ của phiên nằm ngay cạnh số tin: "Buổi sáng 70 · 10:06" đọc như một cụm,
+    // không còn mẩu rời "Bản sáng cập nhật 10:06" ở dòng dưới.
+    const inner = esc(d[1]) + '<span class="segment__n num">' + esc(String(d[2])) + "</span>" +
+      (d[3] ? '<span class="segment__t num">' + esc(d[3]) + "</span>" : "");
+    // Nút "Cả ngày" không gắn với một phiên cụ thể nên không nói "chưa cập nhật"
+    const tip = d[0] === "" ? d[1] + " · " + t("seg_count", d[2]) : t("seg_tip", d[1], d[2], d[3]);
+    if (d[4]) {
+      return '<a class="segment" aria-current="' + (on ? "page" : "false") + '" href="' + dayHref(date, d[0]) +
+        '" title="' + esc(tip) + '">' + inner + "</a>";
+    }
+    return '<span class="segment" aria-disabled="true" title="' + esc(d[1] + " · " + t("seg_none")) + '">' + inner + "</span>";
+  }).join("");
+  return '<nav class="sessions" aria-label="' + esc(t("lbl_ed")) + '">' +
+      '<div class="segmented" role="group" aria-label="' + esc(t("lbl_ed")) + '">' + segs + "</div>" +
+    "</nav>";
+}
+
+/* MỘT thanh chọn cho cả phiên lẫn khu vực: hai nhóm nằm chung một khung, ngăn bằng
+   vạch mảnh. Giữ nguyên hai control cũ (sessions / regionSwitch) để liên kết và ngữ
+   nghĩa không đổi — chỉ khác là chúng được ghép vào cùng một thanh. */
+function dayBar(date, has, n, countFiltered, dem) {
+  return '<div class="daybar">' +
+      sessions(date, has, n, countFiltered) +
+      '<span class="daybar__split" aria-hidden="true"></span>' +
+      regionSwitch(date, dem) +
+    "</div>";
+}
+
+/* Một dòng phụ duy nhất: giờ cập nhật từng phiên · câu giải thích phiên.
+   Cả hai đều lấy từ dữ liệu và bộ chọn phiên, không hard-code. */
+function dayNote(has) {
+  const g = function (e) { return gioPhien(has, e); };
+  if (state.ed === "sang") return t("note_sang", g("sang"));
+  if (state.ed === "chieu") return t("note_chieu", g("chieu"), !!has.sang);
+  return t("note_all");
+}
+
+/* Câu dẫn của ngày: một câu liền mạch thay cho các mẩu rời rạc.
+   Mọi con số/giờ đều lấy từ dữ liệu (has = editions của ngày, n = số tin từng phiên). */
+function dayLead(has, n, date, filtered, shown, total, parts) {
+  const g = gioPhien(has, "sang"), c = gioPhien(has, "chieu");
+  const tong = n ? (n.sang || 0) + (n.chieu || 0) : 0;
+  if (filtered) return t("lead_filtered", shown, total, parts.join(" · "));
+  if (state.ed === "sang") {
+    return t("seg_sang") + ": " + (g ? t("lead_sang", n.sang, g) : t("seg_none"));
+  }
+  if (state.ed === "chieu") {
+    return t("seg_chieu") + ": " +
+      (c ? t("lead_chieu", n.chieu, c, n.sang, g) : t("seg_none"));
+  }
+  if (!n) return "";                       // gọi từ dayMeta() cũ: không có số liệu thì không bịa câu
+  if (c && n.chieu) return t("lead_ngay", tong, c);
+  if (g && n.sang) return t("lead_ngay", tong, g);
+  return "";
+}
+/* Giữ tên cũ cho mã/test đang gọi; nội dung đã là câu dẫn mới. */
+function dayMeta(has) { return dayLead(has, null, null, false, 0, 0, []); }
+
+/* Thanh điều khiển gọn: ngày · cập nhật · số tin nằm cùng một hàng với
+   nút chuyển ngày. Không còn khối hero chiếm nửa màn hình đầu. */
+/* Chuyển khu vực: Trong nước / Quốc tế — cùng nguồn với bộ lọc trong "Lọc tin". */
+function regionSwitch(date, dem) {
+  // Nhãn ngắn (Trong nước / Quốc tế / Tất cả) vì thanh này nằm chung hàng với bộ chọn phiên.
+  const defs = [["", t("region_all"), dem.dom + dem.intl],
+                ["dom", t("dom_label"), dem.dom],
+                ["intl", t("intl_label"), dem.intl]];
+  const segs = defs.map(function (d) {
+    const on = state.region === d[0];
+    const href = d[0] ? regionHref(date, d[0]) : regionHref(date, "");
+    return '<a class="rseg" aria-current="' + (on ? "page" : "false") + '" href="' + esc(href) + '"' +
+      ' title="' + esc(d[1] + " · " + t("count_items", d[2])) + '">' + esc(d[1]) +
+      '<span class="rseg__n num">' + d[2] + "</span></a>";
+  }).join("");
+  return '<nav class="regions" aria-label="' + esc(t("lbl_region")) + '">' +
+      '<div class="segmented segmented--region" role="group" aria-label="' + esc(t("lbl_region")) + '">' + segs + "</div>" +
+    "</nav>";
+}
+
+function dayHead(date, lead) {
+  const idx = state.days.indexOf(date);
+  const older = state.days[idx + 1], newer = state.days[idx - 1];
+  const navLink = function (d, label, glyph, cls) {
+    if (!d) return '<span class="' + (cls || "") + '" aria-disabled="true" aria-label="' + esc(label) + '">' + glyph + "</span>";
+    return '<a class="' + (cls || "") + '" href="' + dayHref(d) + '" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + glyph + "</a>";
+  };
+  const arrowL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+  const arrowR = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+  const todayBtn = (newer && idx !== 0) ? '<a class="today" href="' + dayHref(state.days[0]) + '">' + esc(t("day_today")) + "</a>" : "";
+  const [y, m, d] = date.split("-");
+  const title = state.lang === "en" ? +d + " " + MONTHS_EN[+m - 1] + " " + y : d + "/" + m + "/" + y;
+  return '<div class="dayhead__top">' +
+      '<div class="dayhead__date">' +
+        '<span class="eyebrow">' + esc(thu(date)) + "</span>" +
+        "<h1>" + esc(title) + "</h1>" +
+        (lead ? '<p class="daylead">' + lead + "</p>" : "") +
+      "</div>" +
+      '<nav class="daynav" aria-label="' + esc(t("day_prev")) + " / " + esc(t("day_next")) + '">' +
+        navLink(older, t("day_prev"), arrowL) + todayBtn + navLink(newer, t("day_next"), arrowR) +
+      "</nav>" +
+    "</div>";
+}
+
+/* Thanh tiến độ đọc: đoạn đã đọc trên tổng chiều dài trang.
+   Chỉ để định hướng (aria-hidden), không thay đổi nội dung. */
+function capNhatTienDo() {
+  const bar = $("readbar");
+  if (!bar) return;
+  const cao = document.documentElement.scrollHeight - window.innerHeight;
+  const ty = cao > 0 ? Math.min(1, Math.max(0, (window.scrollY || 0) / cao)) : 0;
+  bar.style.transform = "scaleX(" + ty.toFixed(4) + ")";
+}
+window.addEventListener("scroll", capNhatTienDo, { passive: true });
+window.addEventListener("resize", capNhatTienDo);
+
+/* ------------------------------ PDF ------------------------------ */
+/* Đường dẫn: index.json → reports[phiên][ngôn ngữ]; tự lùi về khóa cũ "pdfs" (tiếng Việt). */
+/* PDF của một ngày. Nếu file đã được chuyển sang "kho lạnh" (GitHub Release) thì trả về
+   link tải trực tiếp kèm cờ `khoLanh: true` — độc giả vẫn tải được báo cáo của ngày cũ.
+   Xem tools/kho_lanh.py và docs/data/_pdf_luu_tru.json. */
+function pdfCho(date) {
+  const inf = state.info[date] || {};
+  const reports = inf.reports || {};
+  const cu = inf.pdfs || {};
+  const out = {};
+  const edList = (inf.editions && inf.editions.length ? inf.editions : ["sang", "chieu"])
+    .filter(function (e) { return e === "sang" || e === "chieu"; });
+  const want = state.ed && edList.indexOf(state.ed) !== -1 ? [state.ed] : edList;
+  ["vi", "en", "bilingual"].forEach(function (lang) {
+    for (let i = 0; i < want.length; i++) {
+      const e = want[i];
+      const path = (reports[e] && reports[e][lang]) || (lang === "vi" ? cu[e] : "");
+      if (/^pdf\/[\w.-]+\.pdf$/.test(path || "")) { out[lang] = { href: path, ed: e }; return; }
+    }
+  });
+  // Chưa có file trong repo: thử kho lạnh (Release) trước khi báo "không có".
+  const khongCo = ["vi", "en", "bilingual"].filter(function (lg) { return !out[lg]; });
+  if (khongCo.length) {
+    const lanh = khoLanhCua(date);
+    khongCo.forEach(function (lg) {
+      const url = lanh[lg];
+      if (url) out[lg] = { href: url, ed: want[0] || "", khoLanh: true };
+    });
+  }
+  return out;
+}
+
+/* Link PDF của ngày đã chuyển sang kho lạnh, đọc từ data/_pdf_luu_tru.json (nạp một lần).
+   Trả về {vi, en, bilingual} hoặc {} nếu ngày đó không có trong kho lạnh. */
+let KHO_LANH = null;
+function khoLanhCua(date) {
+  const ra = {};
+  const thang = String(date).slice(0, 7);
+  const muc = KHO_LANH && KHO_LANH[thang];
+  if (!muc || !muc.url) return ra;
+  const ngay = muc.ngay || [];
+  if (ngay.indexOf(date) === -1) return ra;      // ngày không nằm trong kho lạnh
+  const duoi = { vi: "", en: "-en", bilingual: "-bi" };
+  ["vi", "en", "bilingual"].forEach(function (lg) {
+    // Tên file thật trong Release (ưu tiên file có trong danh sách đã lưu)
+    const ds = muc.file || [];
+    const khoa = new RegExp("^" + date + "-(sang|chieu)" + duoi[lg].replace("-", "\\-") + "\\.pdf$");
+    const ten = ds.filter(function (x) { return khoa.test(x); })[0];
+    if (ten) ra[lg] = muc.url.replace("{file}", ten);
+  });
+  return ra;
+}
+
+const DL_LOAI = [["vi", "dl_vi"], ["en", "dl_en"], ["bilingual", "dl_bi"]];
+
+function pdfCard(date) {
+  const co = pdfCho(date);
+  const codes = { vi: "VI", en: "EN", bilingual: "VI+EN" };
+  const links = DL_LOAI.map(function (d) {
+    const lang = d[0], label = t(d[1]);
+    if (!co[lang]) {
+      // Ngày cũ chưa lưu trữ: nói rõ là "dựng theo yêu cầu", không để cảm giác trang hỏng
+      return '<span class="pdflink is-na" title="' + esc(label + " · " + t("dl_na")) + '">' +
+        '<span class="pdfcard__label">' + esc(label) + "</span>" +
+        '<span class="pdfcard__meta"><span class="code">' + esc(t("dl_na")) + '</span>' +
+          '<span class="pdfcard__size" aria-hidden="true"></span></span></span>';
+    }
+    if (co[lang].khoLanh) {
+      // PDF đã chuyển sang kho lưu trữ: link vẫn tải được, chỉ khác là tải từ Release
+      return '<a class="pdflink is-archive" data-pdf="' + esc(co[lang].href) + '" href="' + esc(co[lang].href) +
+        '" target="_blank" rel="noopener" title="' + esc(label) + " · " + esc(t("dl_archive_hint", fmtDate(date))) + '">' +
+        '<span class="pdfcard__label">' + esc(label) + "</span>" +
+        '<span class="pdfcard__meta"><span class="code">' + esc(t("dl_archive")) + '</span>' +
+          '<span class="pdfcard__size" aria-hidden="true"></span></span>' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"/></svg></a>';
+    }
+    return '<a class="pdflink" data-pdf="' + esc(co[lang].href) + '" href="' + esc(co[lang].href) +
+      '" target="_blank" rel="noopener" title="' + esc(label) + " · " + esc(t("pdf_sub", fmtDate(date))) + '">' +
+      '<span class="pdfcard__label">' + esc(label) + "</span>" +
+      '<span class="pdfcard__meta"><span class="code">' + esc(codes[lang]) + '</span>' +
+        '<span class="pdfcard__size" data-size="' + esc(co[lang].href) + '"></span></span>' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"/></svg></a>';
+  }).join("");
+  return '<div class="pdfcard card card--lift" id="dl">' +
+      '<span class="pdfcard__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h5M10 17h5"/></svg></span>' +
+      '<span class="pdfcard__text">' +
+        '<span class="pdfcard__title">' + esc(t("pdf_title")) + "</span>" +
+        '<span class="pdfcard__sub">' + esc(t("pdf_sub", fmtDate(date))) + "</span>" +
+      "</span>" +
+      '<span class="pdfcard__actions">' + links + "</span>" +
+      '<p class="pdfmsg" id="dlmsg" role="status"></p>' +
+    "</div>";
+}
+
+/* Hành động trên từng tin: sao chép liên kết và lưu bài (localStorage).
+   Lưu bài chỉ ghi trong trình duyệt người đọc, không gửi đi đâu. */
+function docLuuBai() {
+  try { return JSON.parse(localStorage.getItem("saved") || "[]"); } catch (e) { return []; }
+}
+function ghiLuuBai(list) {
+  try { localStorage.setItem("saved", JSON.stringify(list.slice(0, 200))); } catch (e) { /* chặn lưu trữ */ }
+}
+
+function ganBieuTuongTin() {
+  const main = $("main");
+  if (!main) return;
+  const daLuu = {};
+  docLuuBai().forEach(function (x) { daLuu[x.url] = 1; });
+
+  main.querySelectorAll("[data-save]").forEach(function (b) {
+    if (daLuu[b.getAttribute("data-save")]) b.setAttribute("aria-pressed", "true");
+  });
+  main.querySelectorAll("[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      const url = b.getAttribute("data-copy");
+      const xong = function () { b.setAttribute("data-done", "1"); setTimeout(function () { b.removeAttribute("data-done"); }, 1400); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(xong).catch(function () { window.prompt(t("copy_link"), url); });
+      } else { window.prompt(t("copy_link"), url); }
+    });
+  });
+  main.querySelectorAll("[data-save]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      const url = b.getAttribute("data-save");
+      const list = docLuuBai();
+      const i = list.map(function (x) { return x.url; }).indexOf(url);
+      if (i === -1) list.unshift({ url: url, title: b.getAttribute("data-label") || "" });
+      else list.splice(i, 1);
+      ghiLuuBai(list);
+      b.setAttribute("aria-pressed", i === -1 ? "true" : "false");
+    });
+  });
+}
+
+function ganSuKienTai() {
+  const box = $("dl");
+  if (!box) return;
+  box.querySelectorAll("a[data-pdf]").forEach(function (a) {
+    a.addEventListener("click", function (ev) {
+      const msg = $("dlmsg");
+      if (a.classList.contains("is-busy")) { ev.preventDefault(); return; }
+      a.classList.add("is-busy");
+      if (msg) { msg.className = "pdfmsg"; msg.textContent = t("dl_busy"); }
+      const fail = function (status) {
+        if (!msg) return;
+        msg.className = "pdfmsg is-err";
+        msg.innerHTML = esc(t("dl_err")) + (status ? " (" + status + ")" : "") +
+          ' <button type="button" class="retry">' + esc(t("retry")) + "</button>";
+        const b = msg.querySelector(".retry");
+        if (b) b.addEventListener("click", function () { a.click(); });
+      };
+      fetch(a.getAttribute("data-pdf"), { method: "HEAD", cache: "no-cache" })
+        .then(function (r) { if (r.ok) { if (msg) { msg.className = "pdfmsg is-ok"; msg.textContent = t("dl_ok"); } } else fail(r.status); })
+        .catch(function () { if (msg) { msg.className = "pdfmsg"; msg.textContent = t("dl_busy"); } })
+        .finally(function () { setTimeout(function () { a.classList.remove("is-busy"); }, 1200); });
+    });
+  });
+}
+
+/* ------------------------------ Trạng thái ------------------------------ */
+function stateBlock(opts) {
+  const icon = opts.icon || '<svg class="state__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>';
+  const actions = opts.actions ? '<div class="state__actions">' + opts.actions + "</div>" : "";
+  return '<div class="state' + (opts.cls ? " " + opts.cls : "") + '">' + icon +
+    '<h2 class="state__title">' + esc(opts.title) + "</h2>" +
+    '<p class="state__text">' + esc(opts.text) + "</p>" + actions + "</div>";
+}
+
+function skeletonMain() {
+  let h = '<div class="dayhead"><span class="sk sk--kicker"></span><span class="sk sk--date"></span>' +
+          '<span class="sk sk--line sk--line-sm"></span></div>';
+  for (let k = 0; k < 4; k++) {
+    h += '<div class="sk--story"><span class="sk sk--line sk--line-xs"></span>' +
+         '<span class="sk sk--title"></span><span class="sk sk--line"></span></div>';
+  }
+  return h;
+}
+
+/* ------------------------------ Xem 1 ngày ------------------------------ */
+async function renderDay(date, keepScroll) {
+  const main = $("main");
+  const idx = state.days.indexOf(date);
+  if (idx === -1) {
+    main.innerHTML = stateBlock({
+      title: t("empty_title"), text: t("empty_text"),
+      actions: state.days.length ? '<a class="btn btn--primary" href="' + dayHref(state.days[0]) + '">' + esc(t("empty_cta")) + "</a>" : "",
+    });
+    renderSide(null);
+    return;
+  }
+  main.innerHTML = skeletonMain();
+  let data;
+  try { data = await loadDay(date); }
+  catch (e) {
+    main.innerHTML = stateBlock({
+      cls: "state--error", title: t("fail_title"), text: t("fail_text"),
+      actions: '<button type="button" class="btn" id="retry">' + esc(t("retry")) + "</button>",
+    });
+    const b = $("retry");
+    if (b) b.onclick = function () { delete state.cache[date]; renderDay(date); };
+    return;
+  }
+
+  const has = data.editions || {};
+  const demKV = demKhuVuc(data);
+
+  const secs = (data.sections || []).map(function (s) {
+    if (state.sec && s.id !== state.sec) return null;
+    if (state.region && khuVucSection(s.id, s.group) !== state.region) return null;
+    const items = s.items
+      .filter(function (it) { return !state.ed || it.ed === state.ed; })
+      .map(function (it, i) { return { it: it, i: i }; })
+      .sort(function (a, b) { return (rankItem(a.it, s.id) - rankItem(b.it, s.id)) || (a.i - b.i); })
+      .map(function (o) { return o.it; });
+    return items.length ? { id: s.id, group: s.group, title: s.title, items: items } : null;
+  }).filter(Boolean);
+
+  const shown = secs.reduce(function (n, s) { return n + s.items.length; }, 0);
+  const total = data._n.sang + data._n.chieu;
+  const filtered = !!(state.sec || state.ed);
+  const parts = [];
+  if (state.ed) parts.push((state.ed === "sang" ? t("seg_sang") : t("seg_chieu")).toLowerCase());
+  if (state.sec) parts.push(secLabel(state.sec));
+  const last = hhmm((has.chieu && has.chieu.generated_at) || (has.sang && has.sang.generated_at) || data.generated_at || "");
+  // Một câu dẫn thay cho chuỗi nhãn rời rạc; giờ cập nhật đã nằm ngay trong nút phiên.
+  const lead = dayLead(has, data._n, date, filtered, shown, total, parts);
+
+  // Đầu ngày hai cột: cột trái (ngày · số tin · chọn phiên · giờ cập nhật) kết thúc sớm,
+  // cột phải giữ phần chú thích và báo cáo PDF nên tin đầu tiên hiện ra ngay.
+  let html = '<div class="dayhead">' + dayHead(date, lead) +
+      '<div class="daycontrols">' +
+        dayBar(date, has, data._n, filtered ? shown : undefined, demKV) +
+      "</div>" +
+    "</div>";
+
+  if (!secs.length) {
+    html += stateBlock({
+      title: t("empty_filter_title"),
+      text: filtered ? t("empty_filter_text", state.ed ? edName(state.ed) : "", state.sec ? secLabel(state.sec) : "") : t("empty_text"),
+      actions: filtered
+        ? '<button type="button" class="btn" data-reset>' + esc(t("btn_clear")) + "</button>"
+        : '<a class="btn btn--primary" href="' + dayHref(state.days[0]) + '">' + esc(t("empty_cta")) + "</a>",
+    });
+  }
+
+  // Mỗi tiêu đề chuyên mục đã có eyebrow in hoa (VIETNAM / TRONG NƯỚC) ngay phía trên,
+  // nên không in thêm một dòng nhóm lặp lại y hệt ở giữa hai chuyên mục.
+  secs.forEach(function (s) {
+    html += '<section class="sec">' +
+      '<div class="sec__head"><div>' +
+        '<span class="sec__eyebrow">' + esc(groupName(s.group || "")) + "</span>" +
+        '<h2 class="sec__title">' + esc(secTitle(s)) + "</h2></div>" +
+      '<span class="sec__count num">' + esc(t("count_items", s.items.length)) + "</span></div>" +
+      s.items.map(function (it, i) { return moTa(it, null, { lead: i === 0 && s.items.length > 2 }); }).join("") +
+      "</section>";
+  });
+
+  main.innerHTML = html;
+  const reset = main.querySelector("[data-reset]");
+  if (reset) reset.addEventListener("click", resetFilters);
+  renderSide(date);
+  renderQuicks(date);
+  renderRail(date);
+  renderTicker(date);
+  ganBieuTuongTin();
+  capNhatChieuCaoHeader();
+  if (!keepScroll) window.scrollTo(0, 0);
+  capNhatTienDo();
+}
+
+/* ------------------------------ Tìm kiếm ------------------------------ */
+async function renderSearch(p, keepScroll) {
+  const main = $("main");
+  const q = (p.get("q") || "").trim();
+  const accents = p.get("a") === "1";
+  const secId = p.get("s") || "";
+  const edId = p.get("e") === "sang" || p.get("e") === "chieu" ? p.get("e") : "";
+  const from = p.get("from") || "", to = p.get("to") || "";
+  const alts = parseQuery(q);
+  if (!alts.length) { go(new URLSearchParams()); return; }
+
+  const dates = state.days.filter(function (d) { return (!from || d >= from) && (!to || d <= to); });
+  const token = (state.token = Math.random());
+  if (dates.some(function (d) { return !state.cache[d]; })) {
+    main.innerHTML = '<div class="state" id="prog"><p class="state__text">' + esc(t("search_loading")) + "</p></div>";
+  }
+  await loadMany(dates, function (n, total) {
+    const el = $("prog");
+    if (el && state.token === token) el.innerHTML = '<p class="state__text">' + esc(t("search_progress", n, total)) + "</p>";
+  });
+  if (state.token !== token) return;
+
+  const folded = foldQuery(alts, accents);
+  const terms = [].concat.apply([], folded);
+  const results = [];
+  let days = 0;
+  dates.forEach(function (d) {
+    const data = state.cache[d];
+    if (!data) return;
+    let hit = false;
+    data.sections.forEach(function (s) {
+      if (secId && s.id !== secId) return;
+      s.items.forEach(function (it) {
+        if ((!edId || it.ed === edId) && itemMatches(it, folded, accents)) { results.push({ date: d, section: s, item: it }); hit = true; }
+      });
+    });
+    if (hit) days++;
+  });
+
+  const range = dates.length ? " · " + fmtDate(dates[dates.length - 1]) + " → " + fmtDate(dates[0]) : "";
+  let html = '<div class="dayhead dayhead--search card">' +
+      '<span class="eyebrow">' + esc(t("search_title")) + "</span>" +
+      "<h1>" + t("search_h", esc(q)) + "</h1>" +
+      '<p class="dayhead__meta">' + t("search_meta", results.length, days, dates.length, edId ? edName(edId) : "", range) + "</p>" +
+    "</div>";
+
+  if (!results.length) {
+    html += stateBlock({
+      title: t("search_none_title"), text: t("search_none"),
+      actions: '<button type="button" class="btn" id="btnclear2">' + esc(t("btn_clear")) + "</button>",
+    });
+  } else {
+    const shown = results.slice(0, state.shown);
+    const perDay = {};
+    shown.forEach(function (r) { perDay[r.date] = (perDay[r.date] || 0) + 1; });
+    let cur = "";
+    shown.forEach(function (r) {
+      if (r.date !== cur) {
+        cur = r.date;
+        html += '<div class="result-day"><a href="' + dayHref(r.date) + '">' + esc(thu(r.date)) + ", " + fmtDate(r.date) + "</a>" +
+                '<span class="n num">' + esc(t("count_items", perDay[r.date])) + "</span></div>";
+      }
+      html += '<div class="result-sec">' + esc(secTitle(r.section)) + "</div>" +
+              moTa(r.item, { terms: terms, accents: accents });
+    });
+    if (results.length > shown.length) {
+      html += '<div class="more"><button type="button" class="btn" id="more">' + esc(t("more", results.length - shown.length)) + "</button></div>";
+    }
+  }
+
+  main.innerHTML = html;
+  const more = $("more");
+  if (more) more.onclick = function () { state.shown += 150; renderSearch(p, true); };
+  const clear2 = $("btnclear2");
+  if (clear2) clear2.onclick = function () { resetFilters(); };
+  renderSide(null);
+  capNhatChieuCaoHeader();
+  if (!keepScroll) window.scrollTo(0, 0);
+}
+
+/* ------------------------------ Chip lọc đang áp dụng ------------------------------ */
+function secLabel(id) {
+  const opt = $("sec") && $("sec").querySelector('option[value="' + id + '"]');
+  return opt ? opt.textContent : id;
+}
+
+function renderChips() {
+  const box = $("chips");
+  if (!box) return;
+  const items = [];
+  // Phiên đang chọn KHÔNG hiện thành chip: nó đã có segmented control ngay dưới đầu ngày,
+  // và thanh chip xuất hiện/ biến mất làm cả trang nhảy lên xuống mỗi lần đổi phiên.
+  if (state.sec) items.push({ kind: "sec", label: t("chip_sec") + ": " + secLabel(state.sec) });
+  const p = getParams();
+  if (p.get("q")) items.push({ kind: "q", label: "“" + p.get("q") + "”" });
+  const count = items.length;
+  box.innerHTML = items.map(function (it) {
+    return '<span class="chip">' + esc(it.label) +
+      '<button type="button" data-chip="' + it.kind + '" aria-label="' + esc(t("chip_remove")) + '">×</button></span>';
+  }).join("");
+  const badge = $("filtercount");
+  if (badge) { badge.textContent = String(count); badge.hidden = count === 0; }
+  box.querySelectorAll("button[data-chip]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      const kind = b.getAttribute("data-chip");
+      const np = getParams();
+      if (kind === "q") { np.delete("q"); $("q").value = ""; }
+      if (kind === "sec") { np.delete("s"); $("sec").value = ""; }
+      go(np);
+    });
+  });
+}
+
+function resetFilters() {
+  ["q", "sec", "ed", "from", "to"].forEach(function (id) { const el = $(id); if (el) el.value = ""; });
+  state.region = "";
+  document.querySelectorAll(".regionpick__btn").forEach(function (b) { b.setAttribute("aria-pressed", "false"); });
+  if ($("accent")) $("accent").checked = false;
+  closeFilter();
+  go(new URLSearchParams());
+}
+
+/* ------------------------------ Điều hướng chính ------------------------------ */
+function route() {
+  const p = getParams();
+  if (p.get("l") === "vi" || p.get("l") === "en") saveLang(p.get("l"));
+  state.lang = readLang(p);
+  applyStatic();
+  state.sec = p.get("s") || "";
+  state.ed = p.get("e") === "sang" || p.get("e") === "chieu" ? p.get("e") : "";
+  state.view = p.get("v") === "bi" ? "bilingual" : "single";
+  veCanhBaoCu();
+  state.region = p.get("r") === "dom" || p.get("r") === "intl" ? p.get("r") : "";
+  document.querySelectorAll(".regionpick__btn").forEach(function (b) {
+    b.setAttribute("aria-pressed", b.getAttribute("data-region") === state.region ? "true" : "false");
+  });
+  if ($("ed")) $("ed").value = state.ed;
+  if ($("q")) $("q").value = p.get("q") || "";
+  if ($("sec")) $("sec").value = state.sec;
+  if ($("from")) $("from").value = p.get("from") || "";
+  if ($("to")) $("to").value = p.get("to") || "";
+  if ($("accent")) $("accent").checked = p.get("a") === "1";
+  renderChips();
+  if (!state.days.length) return;
+  state.d = p.get("d") || state.days[0];
+  if (p.get("q")) {
+    if ($("rail")) $("rail").innerHTML = "";
+    if ($("quicks")) $("quicks").innerHTML = "";
+    renderSearch(p);
+  } else renderDay(state.d);
+  closeHistory();
+}
+
+/* ------------------------------ Sự kiện ------------------------------ */
+$("sf").addEventListener("submit", function (e) {
+  e.preventDefault();
+  const q = $("q").value.trim();
+  if (!q) {                                  // không có từ khóa: lọc ngay trên ngày đang xem
+    const p0 = new URLSearchParams();
+    const cur = getParams().get("d");
+    if (cur) p0.set("d", cur);
+    if ($("ed").value) p0.set("e", $("ed").value);
+    if ($("sec").value) p0.set("s", $("sec").value);
+    if (state.region) p0.set("r", state.region);
+    go(p0);
+    return;
+  }
+  state.shown = 150;
+  const p = new URLSearchParams({ q: q });
+  if ($("ed").value) p.set("e", $("ed").value);
+  if ($("sec").value) p.set("s", $("sec").value);
+  if (state.region) p.set("r", state.region);
+  if ($("from").value) p.set("from", $("from").value);
+  if ($("to").value) p.set("to", $("to").value);
+  if ($("accent").checked) p.set("a", "1");
+  closeFilter();
+  go(p);
+});
+
+/* ⌘K / Ctrl+K: đưa con trỏ vào ô tìm kiếm (nhãn kbd trên ô chỉ là gợi ý) */
+document.addEventListener("keydown", function (e) {
+  if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
+    e.preventDefault();
+    const q = $("q");
+    if (q) { q.focus(); q.select(); }
+  }
+});
+
+document.querySelectorAll("#langbar button").forEach(function (b) {
+  b.addEventListener("click", function () { switchLang(b.getAttribute("data-lang")); });
+});
+
+/* Chuyển chế độ xem: một ngôn ngữ ⇄ song ngữ. Không tải lại trang, giữ nguyên
+   ngày/phiên/bộ lọc/từ khóa, chỉ đổi tham số v=bi. */
+$("btnview").addEventListener("click", function () {
+  const p = getParams();
+  if (state.view === "bilingual") { p.delete("v"); state.view = "single"; }
+  else { p.set("v", "bi"); state.view = "bilingual"; }
+  if (!p.get("d") && !p.get("q")) p.set("d", state.days[0] || "");
+  go(p);
+});
+
+/* ---------- Bảng lọc ---------- */
+function openFilter() {
+  $("filterpanel").hidden = false;
+  $("btnfilter").setAttribute("aria-expanded", "true");
+  const first = $("filterpanel").querySelector("select, input");
+  if (first) first.focus();
+}
+function closeFilter() {
+  const el = $("filterpanel");
+  if (!el || el.hidden) return;
+  el.hidden = true;
+  $("btnfilter").setAttribute("aria-expanded", "false");
+}
+$("btnfilter").addEventListener("click", function () {
+  if ($("filterpanel").hidden) openFilter(); else closeFilter();
+});
+$("btnapply").addEventListener("click", function () { closeFilter(); guiForm(); });
+$("btnreset").addEventListener("click", resetFilters);
+["sec", "ed"].forEach(function (id) {
+  $(id).addEventListener("change", function () { closeFilter(); guiForm(); });
+});
+["from", "to", "accent"].forEach(function (id) {
+  $(id).addEventListener("change", function () { if ($("q").value.trim()) guiForm(); });
+});
+function guiForm() { $("sf").dispatchEvent(new Event("submit", { cancelable: true, bubbles: true })); }
+
+/* Chọn khu vực trong "Lọc tin" — áp dụng ngay, đồng bộ với tab ở đầu ngày */
+document.querySelectorAll(".regionpick__btn").forEach(function (b) {
+  b.addEventListener("click", function () {
+    state.region = b.getAttribute("data-region") || "";
+    document.querySelectorAll(".regionpick__btn").forEach(function (x) {
+      x.setAttribute("aria-pressed", x === b ? "true" : "false");
+    });
+    const p = getParams();
+    if (state.region) p.set("r", state.region); else p.delete("r");
+    if (!p.get("d") && !p.get("q")) p.set("d", state.days[0] || "");
+    go(p);
+  });
+});
+
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") {
+    if (!$("filterpanel").hidden) { closeFilter(); $("btnfilter").focus(); return; }
+    if ($("side").classList.contains("is-open")) { closeHistory(); $("btnhistory").focus(); }
+  }
+});
+document.addEventListener("click", function (e) {
+  const panel = $("filterpanel");
+  if (panel && !panel.hidden && !panel.contains(e.target) && !$("btnfilter").contains(e.target)) closeFilter();
+});
+
+/* ---------- Ngăn lịch sử (màn hình hẹp) ---------- */
+function openHistory() {
+  $("side").classList.add("is-open");
+  $("scrim").hidden = false;
+  requestAnimationFrame(function () { $("scrim").classList.add("is-open"); });
+  $("btnhistory").setAttribute("aria-expanded", "true");
+}
+function closeHistory() {
+  const side = $("side");
+  if (!side || !side.classList.contains("is-open")) return;
+  side.classList.remove("is-open");
+  $("scrim").classList.remove("is-open");
+  $("btnhistory").setAttribute("aria-expanded", "false");
+  setTimeout(function () { if (!$("scrim").classList.contains("is-open")) $("scrim").hidden = true; }, 220);
+}
+$("btnhistory").addEventListener("click", function () {
+  if ($("side").classList.contains("is-open")) closeHistory(); else openHistory();
+});
+$("btnclosehistory").addEventListener("click", closeHistory);
+$("scrim").addEventListener("click", closeHistory);
+document.querySelector(".masthead .brand").addEventListener("click", function (e) {
+  e.preventDefault();
+  go(new URLSearchParams());
+});
+
+window.addEventListener("hashchange", route);
+
+/* ------------------- Cảnh báo khi kho đã lâu chưa có bản mới -------------------
+   Bản tin chạy tự động 2 lần/ngày (≈8h sáng, ≈17h chiều giờ VN). Nếu ngày mới nhất trong
+   index.json đã cũ hơn NGAY_CU_SAU_GIO giờ thì hiện dải nhắc — để người đọc biết là chưa có
+   bản mới, chứ không tưởng là trang bị hỏng. Chỉ đọc dữ liệu đã có, không gọi mạng ngoài. */
+const NGAY_CU_SAU_GIO = 30;
+
+function canhBaoCu(info, bayGio) {
+  if (!info) return "";
+  // Lấy bản mới nhất: ưu tiên ngày đầu danh sách, nếu chưa có thì tự tìm ngày lớn nhất.
+  const khoa = (state.days && state.days[0]) || Object.keys(info).sort().pop();
+  const ban = info[khoa];
+  if (!ban || !ban.date) return "";
+  const gio = Date.parse(ban.date + "T" + (ban.generated || "").slice(0, 5) + ":00");
+  const luc = isNaN(gio) ? Date.parse(ban.date + "T00:00:00") : gio;
+  if (isNaN(luc)) return "";
+  const tre = (bayGio.getTime() - luc) / 3600000;
+  if (tre < NGAY_CU_SAU_GIO) return "";
+  const lucVn = fmtDate(ban.date) + " · " + (ban.generated || "").slice(0, 5);
+  return "<strong>" + esc(t("stale_title")) + "</strong> " + esc(t("stale_body", lucVn));
+}
+
+function veCanhBaoCu() {
+  const hop = $("stale");
+  const chu = $("staletext");
+  if (!hop || !chu) return;
+  const noiDung = canhBaoCu(state.info, new Date());
+  chu.innerHTML = noiDung;
+  hop.hidden = !noiDung;
+}
+
+/* ------------------------------ Khởi động ------------------------------ */
+async function init() {
+  state.lang = readLang(getParams());
+  applyStatic();
+  $("sidelist").innerHTML = skeletonSide();
+  $("main").innerHTML = skeletonMain();
+  // Kho lạnh PDF: file của ngày cũ nằm trong GitHub Release (xem tools/kho_lanh.py).
+  // Không có file này cũng không sao — khi đó chỉ hiện "Chưa có bản PDF" như trước.
+  try {
+    const lanh = await fetchJson("data/_pdf_luu_tru.json", { cache: "no-cache" });
+    KHO_LANH = (lanh && lanh.da_luu_tru) || {};
+  } catch (e) { KHO_LANH = {}; }
+  try {
+    const idx = await fetchJson("data/index.json", { cache: "no-cache" });
+    (idx.days || []).forEach(function (d) { state.info[d.date] = d; });
+    state.days = Object.keys(state.info).sort().reverse();
+  } catch (e) { state.days = []; }
+  if (!state.days.length) {
+    $("sidelist").innerHTML = '<p class="history__empty">' + esc(t("empty_side")) + "</p>";
+    $("main").innerHTML = stateBlock({ title: t("empty_title"), text: t("empty_archive") });
+    return;
+  }
+  ["from", "to"].forEach(function (id) {
+    $(id).min = state.days[state.days.length - 1];
+    $(id).max = state.days[0];
+  });
+  renderSide(null);
+  capNhatChieuCaoHeader();
+  veCanhBaoCu();
+  route();
+}
+init();
+</script>
+</body>
+</html>

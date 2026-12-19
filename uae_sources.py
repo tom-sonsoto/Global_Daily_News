@@ -1,0 +1,436 @@
+# -*- coding: utf-8 -*-
+"""
+NGUỒN TIN UAE QUA API CÔNG KHAI CỦA BÁO: Gulf News, Khaleej Times
+=================================================================
+Hai endpoint dưới đây là API JSON mà chính website của hai báo dùng, người dùng cung cấp. Chúng KHÔNG có tài liệu
+công khai: cấu trúc có thể đổi mà không báo trước. Vì vậy:
+
+  * Mọi trường được đọc "phòng thủ" (thử nhiều tên trường, bỏ qua bài thiếu tiêu đề/link, đếm số bài bỏ qua).
+  * Nếu API trả dữ liệu nhưng không đọc ra được bài nào -> ghi LỖI CẤU TRÚC vào trạng thái nguồn (không im lặng).
+  * Mọi nguồn đi qua Source Registry (config/news_sources.yaml): chỉ nguồn ACTIVE mới được gọi, và có thể tắt khẩn
+    cấp bằng biến môi trường NEWS_SOURCES_DISABLED=uae_gulf_news,uae_khaleej_times (không cần sửa code/commit).
+
+BẢN QUYỀN: chỉ lưu SIÊU DỮ LIỆU — tiêu đề, đoạn mô tả ngắn (meta description, <= 300 ký tự), tác giả, giờ đăng,
+tên báo và LINK VỀ BÀI GỐC. Không lưu, không hiển thị toàn văn. Tóm tắt tiếng Việt là bản tóm tắt AI từ chính
+đoạn mô tả đó, luôn kèm tên báo và link gốc. Xem ghi chú `terms_status` của từng nguồn trong news_sources.yaml.
+
+Luồng xử lý một lần chạy (`thu_thap`):
+  tải -> đọc -> bỏ bài quá cũ -> khử trùng trong lần thu thập -> đối chiếu kho 14 ngày -> lọc theo tín hiệu
+  đầu tư (bộ lọc Phase 2) -> trả về tin giữ lại + sổ tin bị loại (có lý do).
+"""
+from __future__ import annotations
+
+import html
+import re
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import urljoin, urlsplit
+from zoneinfo import ZoneInfo
+
+import dedup
+import source_registry as sr
+from schema_migration import chuan_hoa_url
+
+MUI_GIO_VN = ZoneInfo("Asia/Ho_Chi_Minh")
+USER_AGENT = "DailyMarketIntelligenceBot/1.0 (+https://github.com/FTU-kudo/Daily_News_Updated_and_Email_Sent; metadata-only, links back to source)"
+TOI_DA_MO_TA = 300
+TIMEOUT_GIAY = 20
+
+
+class NguonLoi(Exception):
+    """Lỗi khi gọi/đọc một nguồn. `loai`: mang | http | json | cau_truc."""
+
+    def __init__(self, loai: str, thong_diep: str):
+        super().__init__(f"[{loai}] {thong_diep}")
+        self.loai = loai
+
+
+@dataclass
+class TinTho:
+    source_id: str
+    source_name: str
+    story_id: str
+    title: str
+    link: str
+    summary: str = ""
+    author: str = ""
+    published_at: str = ""          # ISO 8601 có múi giờ; rỗng nếu nguồn không cho biết
+    time_basis: str = "published"   # "published" | "updated" (chỉ có giờ cập nhật)
+    sections: List[str] = field(default_factory=list)
+    link_suy_ra: bool = False       # True nếu link được ghép từ slug (chưa kiểm chứng), không phải trường url của nguồn
+
+
+# ----------------------------------------------------------------------
+# Tiện ích đọc dữ liệu
+# ----------------------------------------------------------------------
+_RE_THE_HTML = re.compile(r"<[^>]+>")
+
+
+def lam_sach_van_ban(s: Any, toi_da: int = TOI_DA_MO_TA) -> str:
+    """Bỏ thẻ HTML, giải mã entity, gộp khoảng trắng, cắt ở ranh giới từ (thêm '…' nếu bị cắt)."""
+    t = html.unescape(_RE_THE_HTML.sub(" ", str(s or "")))
+    t = " ".join(t.split())
+    if len(t) <= toi_da:
+        return t
+    cat = t[:toi_da].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return cat + "…"
+
+
+def doi_thoi_gian(v: Any) -> str:
+    """Epoch (giây hoặc mili giây) hoặc chuỗi ISO -> ISO 8601 có múi giờ UTC. Không đọc được -> ''."""
+    if v in (None, "", 0):
+        return ""
+    try:
+        if isinstance(v, (int, float)) or (isinstance(v, str) and re.fullmatch(r"\d{9,14}", v.strip())):
+            x = float(v)
+            if x > 1e11:             # mili giây
+                x /= 1000.0
+            return datetime.fromtimestamp(x, tz=timezone.utc).isoformat(timespec="seconds")
+        t = datetime.fromisoformat(str(v).strip().replace("Z", "+00:00"))
+        if t.tzinfo is None:
+            return ""
+        return t.astimezone(timezone.utc).isoformat(timespec="seconds")
+    except (ValueError, OverflowError, OSError):
+        return ""
+
+
+def sang_gio_vn(iso: str) -> str:
+    """ISO có múi giờ -> 'dd/mm/yyyy HH:MM' giờ Việt Nam (định dạng của kho). Rỗng nếu không đọc được."""
+    try:
+        return datetime.fromisoformat(iso).astimezone(MUI_GIO_VN).strftime("%d/%m/%Y %H:%M")
+    except (ValueError, TypeError):
+        return ""
+
+
+def _lay(d: Any, *khoa: str) -> Any:
+    """Giá trị đầu tiên khác rỗng theo danh sách tên trường."""
+    if not isinstance(d, dict):
+        return None
+    for k in khoa:
+        v = d.get(k)
+        if v not in (None, "", [], {}):
+            return v
+    return None
+
+
+def _host_hop_le(link: str, cac_host: Tuple[str, ...]) -> bool:
+    h = (urlsplit(link).hostname or "").lower()
+    return any(h == x or h.endswith("." + x) for x in cac_host)
+
+
+# ----------------------------------------------------------------------
+# Bộ đọc (adapter) — cùng một giao diện: URL, phan_tich(raw) -> (tin, số_bài_bỏ_qua)
+# ----------------------------------------------------------------------
+class Adapter:
+    source_id = ""
+    source_name = ""
+    base_url = ""
+    hosts: Tuple[str, ...] = ()
+
+    def __init__(self, endpoint: str):
+        self.endpoint = endpoint
+
+    def phan_tich(self, raw: Any) -> Tuple[List[TinTho], int]:       # pragma: no cover - lớp con cài đặt
+        raise NotImplementedError
+
+    def _dung_link(self, url_nguon: Any, slug: Any) -> Tuple[str, bool]:
+        """Link bài: ưu tiên trường url của nguồn; nếu không có thì ghép base_url + slug (đánh dấu suy ra)."""
+        u = str(url_nguon or "").strip()
+        suy_ra = False
+        if u:
+            u = urljoin(self.base_url + "/", u)
+        else:
+            s = str(slug or "").strip()
+            if not s:
+                return "", False
+            u = urljoin(self.base_url + "/", s.lstrip("/"))
+            suy_ra = True
+        if urlsplit(u).scheme not in ("http", "https") or not _host_hop_le(u, self.hosts):
+            return "", False
+        return chuan_hoa_url(u) or u, suy_ra
+
+
+class GulfNewsAdapter(Adapter):
+    """https://gulfnews.com/api/v1/collections/trending-stories?limit=100  (kiểu Quintype: items[].story{...}).
+
+    CẤU TRÚC CHƯA XÁC MINH ĐẦY ĐỦ: từ ảnh chụp chỉ thấy story{updated-at, seo{meta-keywords, meta-title,
+    meta-description}, author-name, tags...}. Các trường headline/url/slug/published-at được thử theo tên phổ biến
+    của Quintype; chạy `python -m tools.kiem_tra_nguon` trên máy có mạng để xác nhận trước khi tin tưởng.
+    """
+    source_id = "uae_gulf_news"
+    source_name = "Gulf News"
+    base_url = "https://gulfnews.com"
+    hosts = ("gulfnews.com",)
+
+    def phan_tich(self, raw: Any) -> Tuple[List[TinTho], int]:
+        if not isinstance(raw, dict):
+            raise NguonLoi("cau_truc", "phản hồi không phải đối tượng JSON")
+        ds = raw.get("items")
+        if ds is None and isinstance(raw.get("collection"), dict):
+            ds = raw["collection"].get("items")
+        if not isinstance(ds, list):
+            raise NguonLoi("cau_truc", "không tìm thấy mảng 'items'")
+        tin: List[TinTho] = []
+        bo = 0
+        for ph in ds:
+            story = ph.get("story") if isinstance(ph, dict) and isinstance(ph.get("story"), dict) else ph
+            if not isinstance(story, dict) or (isinstance(ph, dict) and ph.get("type") not in (None, "story")):
+                bo += 1
+                continue
+            seo = story.get("seo") if isinstance(story.get("seo"), dict) else {}
+            tieu_de = lam_sach_van_ban(_lay(story, "headline", "title") or _lay(seo, "meta-title", "meta_title"), 300)
+            link, suy_ra = self._dung_link(_lay(story, "url", "story-url"), _lay(story, "slug"))
+            if not tieu_de or not link:
+                bo += 1
+                continue
+            dang = _lay(story, "first-published-at", "published-at", "last-published-at")
+            iso, co_so = doi_thoi_gian(dang), "published"
+            if not iso:
+                iso, co_so = doi_thoi_gian(_lay(story, "updated-at")), "updated"
+            ma = _lay(story, "id", "story-content-id") or (ph.get("id") if isinstance(ph, dict) else None) or link
+            mo_ta = _lay(story, "subheadline") or _lay(seo, "meta-description", "meta_description")
+            muc = [str(s.get("name") or s.get("display-name") or "") for s in (story.get("sections") or []) if isinstance(s, dict)]
+            tin.append(TinTho(self.source_id, self.source_name, f"gn:{ma}", tieu_de, link,
+                              lam_sach_van_ban(mo_ta), lam_sach_van_ban(story.get("author-name"), 120), iso,
+                              co_so if iso else "published", [m for m in muc if m], suy_ra))
+        return tin, bo
+
+
+class KhaleejTimesAdapter(Adapter):
+    """https://www.khaleejtimes.com/contentapi/v1/infinitestories/uae?story_flag=false
+    Cấu trúc (đã thấy trong phản hồi mẫu): {status, message, data:[{id, headline, slug, seo{meta_description},
+    author_name, first_published_at, last_published_at (epoch ms), sections[{name, slug}]}]}.
+    Phản hồi mẫu KHÔNG có trường url: link = https://www.khaleejtimes.com/ + slug (đã bỏ utm) — SUY RA, chưa kiểm chứng
+    bằng cách mở link; tools/kiem_tra_nguon.py kiểm tra bước này.
+    """
+    source_id = "uae_khaleej_times"
+    source_name = "Khaleej Times"
+    base_url = "https://www.khaleejtimes.com"
+    hosts = ("khaleejtimes.com",)
+
+    def phan_tich(self, raw: Any) -> Tuple[List[TinTho], int]:
+        if not isinstance(raw, dict):
+            raise NguonLoi("cau_truc", "phản hồi không phải đối tượng JSON")
+        if raw.get("status") not in (None, "success", "ok", True):
+            raise NguonLoi("cau_truc", f"status={raw.get('status')!r}, message={str(raw.get('message'))[:80]!r}")
+        ds = raw.get("data")
+        if not isinstance(ds, list):
+            raise NguonLoi("cau_truc", "không tìm thấy mảng 'data'")
+        tin: List[TinTho] = []
+        bo = 0
+        for b in ds:
+            if not isinstance(b, dict):
+                bo += 1
+                continue
+            seo = b.get("seo") if isinstance(b.get("seo"), dict) else {}
+            tieu_de = lam_sach_van_ban(_lay(b, "headline", "title") or _lay(seo, "meta_title", "meta-title"), 300)
+            link, suy_ra = self._dung_link(_lay(b, "url", "story_url"), _lay(b, "slug"))
+            if not tieu_de or not link:
+                bo += 1
+                continue
+            iso, co_so = doi_thoi_gian(_lay(b, "first_published_at", "published_at")), "published"
+            if not iso:
+                iso, co_so = doi_thoi_gian(_lay(b, "last_published_at", "content_updated_at")), "updated"
+            ma = _lay(b, "id", "story_content_id") or link
+            muc = [str(s.get("name") or s.get("display_name") or "") for s in (b.get("sections") or []) if isinstance(s, dict)]
+            tin.append(TinTho(self.source_id, self.source_name, f"kt:{ma}", tieu_de, link,
+                              lam_sach_van_ban(_lay(seo, "meta_description", "meta-description")),
+                              lam_sach_van_ban(b.get("author_name"), 120), iso, co_so if iso else "published",
+                              [m for m in muc if m], suy_ra))
+        return tin, bo
+
+
+ADAPTERS: Dict[str, type] = {GulfNewsAdapter.source_id: GulfNewsAdapter, KhaleejTimesAdapter.source_id: KhaleejTimesAdapter}
+
+
+# ----------------------------------------------------------------------
+# Gọi HTTP (có thể thay bằng giả lập trong test)
+# ----------------------------------------------------------------------
+HttpGet = Callable[[str], Tuple[int, Any]]
+
+
+def http_get_json(url: str, timeout: int = TIMEOUT_GIAY, thu_lai: int = 1, ngu: Callable[[float], None] = time.sleep) -> Tuple[int, Any]:
+    """GET JSON. Chỉ thử lại khi lỗi mạng/5xx (1 lần). KHÔNG thử lại và KHÔNG tìm cách lách khi 401/403/429."""
+    import requests
+    loi = None
+    for lan in range(thu_lai + 1):
+        try:
+            r = requests.get(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}, timeout=timeout)
+        except requests.RequestException as e:
+            loi = NguonLoi("mang", str(e)[:200])
+        else:
+            if r.status_code >= 500:
+                loi = NguonLoi("http", f"HTTP {r.status_code}")
+            else:
+                try:
+                    return r.status_code, r.json()
+                except ValueError:
+                    return r.status_code, None
+        if lan < thu_lai:
+            ngu(2.0)
+    raise loi  # type: ignore[misc]
+
+
+# ----------------------------------------------------------------------
+# Điều phối một lần thu thập
+# ----------------------------------------------------------------------
+def nguon_bi_tat_khan_cap(env: Optional[Dict[str, str]] = None) -> set:
+    import os
+    env = os.environ if env is None else env
+    return {x.strip() for x in (env.get("NEWS_SOURCES_DISABLED") or "").split(",") if x.strip()}
+
+
+def _dem_tin(tin: List[TinTho]) -> int:
+    return len(tin)
+
+
+def _thanh_tin_kho(t: TinTho) -> Dict[str, Any]:
+    """TinTho -> dict kiểu kho (+ các trường cộng thêm). Chưa có bản tóm tắt tiếng Việt."""
+    category = next((s for s in t.sections if s.strip().lower() not in ("uae", "news")), "") or "UAE"
+    it: Dict[str, Any] = {
+        "time": sang_gio_vn(t.published_at),
+        "category": category,
+        "title": t.title,
+        "source": t.source_name,
+        "summary": "",
+        "summary_en": t.summary,
+        "title_en": t.title,
+        "link": t.link,
+        "story_id": t.story_id,
+        "market": "UAE",
+        "country": "UAE",
+        "published_at": t.published_at,
+        "source_type": "api",
+        "content_rights": "metadata_only",
+    }
+    if t.author:
+        it["author"] = t.author
+    if t.time_basis != "published":
+        it["time_basis"] = t.time_basis
+    if t.link_suy_ra:
+        it["link_suy_ra"] = 1
+    return it
+
+
+def thu_thap(
+    env: Optional[Dict[str, str]] = None,
+    http_get: Optional[HttpGet] = None,
+    nguon: Optional[List[sr.Source]] = None,
+    lich_su: Optional[dedup.LichSu] = None,
+    cau_hinh_loc: Optional[Dict[str, Any]] = None,
+    duong_dan_trang_thai: Optional[str] = None,
+    bay_gio: Optional[datetime] = None,
+    in_log: Callable[[str], None] = print,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
+    """Thu thập tin từ các nguồn UAE đang ACTIVE. Trả về (tin_giữ_lại, sổ_loại, thống_kê).
+
+    Không bao giờ ném lỗi ra ngoài vì một nguồn lỗi: lỗi được ghi vào thống kê và trạng thái nguồn.
+    """
+    import os
+    from signal_filter import phan_loai, tai_cau_hinh
+
+    env = dict(os.environ) if env is None else env
+    http_get = http_get or http_get_json
+    bay_gio = bay_gio or datetime.now(timezone.utc)
+    ds_nguon = nguon if nguon is not None else sr.tai_nguon()
+    tat = nguon_bi_tat_khan_cap(env)
+    tk: Dict[str, Any] = {"nguon": {}, "tai_ve": 0, "qua_cu": 0, "trung_lo": 0, "trung_kho": 0, "bi_loc": 0, "giu": 0}
+    so_loai: List[Dict[str, Any]] = []
+    tho: List[Dict[str, Any]] = []
+
+    def ghi_loai(it: Dict[str, Any], ly_do: str) -> None:
+        so_loai.append({"muc": "uae-news", "time": it.get("time", ""), "title": it.get("title", ""),
+                        "source": it.get("source", ""), "link": it.get("link", ""), "ly_do": ly_do})
+
+    cac_nguon: List[Tuple[sr.Source, Adapter]] = []
+    for s in ds_nguon:
+        lop = ADAPTERS.get(s.source_id)
+        if lop is None:
+            continue
+        if s.source_id in tat:
+            tk["nguon"][s.source_id] = {"trang_thai": "TAT_KHAN_CAP"}
+            in_log(f"  ⏸️ {s.source_name}: đã tắt bằng NEWS_SOURCES_DISABLED.")
+            continue
+        if not sr.duoc_phep_thu_thap(s, env):
+            tk["nguon"][s.source_id] = {"trang_thai": s.trang_thai(env)}
+            continue
+        cac_nguon.append((s, lop(s.api_endpoint)))
+
+    for s, ad in cac_nguon:
+        tt: Dict[str, Any] = {"trang_thai": sr.ACTIVE}
+        tk["nguon"][s.source_id] = tt
+        try:
+            ma, raw = http_get(ad.endpoint)
+            if ma != 200:
+                raise NguonLoi("http", f"HTTP {ma} (không thử lách; kiểm tra điều khoản/quyền truy cập của nguồn)")
+            if raw is None:
+                raise NguonLoi("json", "phản hồi không phải JSON")
+            tin, bo = ad.phan_tich(raw)
+            if not tin:
+                raise NguonLoi("cau_truc", f"không đọc ra bài nào (bỏ qua {bo}); cấu trúc API có thể đã đổi")
+        except NguonLoi as e:
+            tt.update(trang_thai="LOI", loi=str(e))
+            in_log(f"  ❌ {s.source_name}: {e}")
+            sr.ghi_ket_qua(s.source_id, False, str(e), duong_dan_trang_thai)
+            continue
+        except Exception as e:  # noqa: BLE001
+            tt.update(trang_thai="LOI", loi=f"[khac] {e}")
+            in_log(f"  ❌ {s.source_name}: {e}")
+            sr.ghi_ket_qua(s.source_id, False, f"[khac] {e}", duong_dan_trang_thai)
+            continue
+        sr.ghi_ket_qua(s.source_id, True, "", duong_dan_trang_thai)
+        tt.update(doc=len(tin), bo_qua_thieu_truong=bo, link_suy_ra=sum(1 for x in tin if x.link_suy_ra))
+        tk["tai_ve"] += len(tin)
+        max_h = (s.params or {}).get("max_age_hours")
+        for t in tin:
+            it = _thanh_tin_kho(t)
+            if t.time_basis == "published" and dedup.qua_cu(t.published_at, max_h, bay_gio):
+                tk["qua_cu"] += 1
+                ghi_loai(it, "qua_cu")
+                continue
+            tho.append(it)
+
+    # 1) Khử trùng trong lần thu thập (Gulf News vs Khaleej Times, trùng id/URL)
+    giu, bo_lo = dedup.khu_trung_trong_lo(tho)
+    for b in bo_lo:
+        tk["trung_lo"] += 1
+        ghi_loai(b["it"], f"{b['lop']}:{b['ly_do']}")
+
+    # 2) Đối chiếu kho các ngày gần nhất
+    ls = lich_su if lich_su is not None else dedup.doc_lich_su()
+    chinh_sach_cap_nhat = any((s.params or {}).get("giu_ban_cap_nhat") for s, _ in cac_nguon)
+    sau_kho: List[Dict[str, Any]] = []
+    for it in giu:
+        lop, ly_do, ref = dedup.doi_chieu_kho(it, ls, giu_ban_cap_nhat=chinh_sach_cap_nhat)
+        if lop in ("duplicate", "syndicated", "update_bo"):
+            tk["trung_kho"] += 1
+            ghi_loai(it, f"{lop}:{ly_do}" + (f":{ref}" if ref else ""))
+            continue
+        if lop == "update":
+            it["dup_class"], it["update_of"] = "update", ref
+        elif lop == "related" and ref:
+            it.setdefault("related_ids", []).append(ref)
+        sau_kho.append(it)
+
+    # 3) Lọc theo tín hiệu đầu tư (chính sách theo từng nguồn; mặc định keep_only)
+    cfg = cau_hinh_loc or tai_cau_hinh()
+    chinh_sach = {s.source_name: (s.params or {}).get("filter_policy", "keep_only") for s, _ in cac_nguon}
+    ket_qua: List[Dict[str, Any]] = []
+    for it in sau_kho:
+        cs = chinh_sach.get(it["source"], "keep_only")
+        r = phan_loai(it, cfg)
+        it["loc"], it["loc_ly_do"] = r["decision"], r["reason"]
+        if r.get("lane"):
+            it["lane"] = r["lane"]
+        giu_tin = cs == "off" or r["decision"] == "keep" or (cs == "keep_and_review" and r["decision"] == "review")
+        if not giu_tin:
+            tk["bi_loc"] += 1
+            ghi_loai(it, f"loc_{r['decision']}:{r['reason']}")
+            continue
+        ket_qua.append(it)
+    tk["giu"] = len(ket_qua)
+    # Tin mới nhất trước
+    ket_qua.sort(key=lambda x: x.get("published_at") or "", reverse=True)
+    return ket_qua, so_loai, tk

@@ -54,6 +54,46 @@ sources:
     queries: ["UAE economy", "UAE financial markets", "UAE banking", "UAE investment", "Dubai economy", "Abu Dhabi economy",
               "UAE real estate", "UAE stock market", "UAE oil and gas", "UAE business", "UAE government policy",
               "UAE inflation", "UAE interest rates", "UAE FDI", "UAE Vietnam trade", "UAE Vietnam investment"]
+  # ---- API JSON công khai của hai báo (người dùng cung cấp ngày 19/12/2026). KHÔNG có tài liệu API chính thức. ----
+  # Chỉ lưu siêu dữ liệu + link gốc (xem uae_sources.py). Tắt khẩn cấp: NEWS_SOURCES_DISABLED=uae_gulf_news,uae_khaleej_times
+  - source_id: uae_gulf_news
+    source_name: Gulf News
+    country: UAE
+    market: UAE
+    language: en
+    source_type: api
+    api_endpoint: "https://gulfnews.com/api/v1/collections/trending-stories?limit=100"
+    api_key_env: ""
+    enabled: true
+    priority: 1
+    polling_interval: "2/day"
+    rate_limit: "1 yêu cầu/lần chạy"
+    reliability_score: null
+    attribution_url: "https://gulfnews.com"
+    params: {max_age_hours: 48, filter_policy: keep_only, verified: false}
+    note: >-
+      CẤU TRÚC CHƯA XÁC MINH (sandbox không truy cập được; chỉ có ảnh chụp). ĐIỀU KHOẢN: Terms & Conditions của Gulf News
+      (Al Nisr Publishing) cấm sao chép/đăng lại nội dung và ghi "non-commercial use only", mọi sử dụng khác cần văn bản
+      cho phép của chủ sở hữu. Điều khoản không nói riêng về API. Cần xin phép bằng văn bản nếu Sonsoto dùng cho mục đích
+      thương mại; trong lúc chờ chỉ lưu tiêu đề, mô tả ngắn và link gốc.
+  - source_id: uae_khaleej_times
+    source_name: Khaleej Times
+    country: UAE
+    market: UAE
+    language: en
+    source_type: api
+    api_endpoint: "https://www.khaleejtimes.com/contentapi/v1/infinitestories/uae?story_flag=false"
+    api_key_env: ""
+    enabled: true
+    priority: 1
+    polling_interval: "2/day"
+    rate_limit: "1 yêu cầu/lần chạy"
+    reliability_score: null
+    attribution_url: "https://www.khaleejtimes.com"
+    params: {max_age_hours: 48, filter_policy: keep_only, verified: false}
+    note: >-
+      Cấu trúc đã thấy trong phản hồi mẫu (status/data[]). Link bài = base + slug là SUY RA (phản hồi mẫu không có trường
+      url). ĐIỀU KHOẢN: chưa tìm thấy trang điều khoản sử dụng (chỉ có Privacy Notice) -> CHƯA XÁC MINH; robots.txt chưa kiểm tra.
   - {source_id: uae_gov_portal, source_name: UAE Government News, country: UAE, market: UAE, language: en, source_type: website,
      api_endpoint: "", api_key_env: UAE_GOV_API_KEY, enabled: false, priority: 1, polling_interval: "", rate_limit: "",
      reliability_score: null, attribution_url: ""}
