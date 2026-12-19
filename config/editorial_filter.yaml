@@ -1,0 +1,88 @@
+# Cấu hình bộ lọc tín hiệu cho nhà đầu tư và chuyên gia phân tích (Phase 2).
+# Chỉnh file này, không sửa code. Từ khóa tiếng Việt khớp CÓ dấu (tránh nhầm "chưa" với "chùa");
+# từ khóa tiếng Anh khớp không phân biệt hoa thường. Khớp theo ranh giới từ.
+#
+# mode:
+#   off     - không làm gì
+#   shadow  - chỉ gắn nhãn (lane, loc, loc_ly_do) vào từng tin, KHÔNG loại tin nào   <- mặc định
+#   enforce - loại tin có loc = drop, ghi vào docs/data/_loai/YYYY-MM-DD.json
+# Tin "review" (chưa chắc) không bao giờ bị loại ở bước này; chờ tầng AI ở Phase 4.
+mode: shadow
+
+scoring:
+  # Điểm cộng cố định theo nhãn feed. Bản cũ cộng 3 điểm cho mọi nhãn kinh tế (phát hiện A6); đặt 0.
+  category_bonus: 0
+  core_in_title: 4.0
+  core_in_summary_only: 1.5
+  geo_context: 1.0
+  has_summary: 0.5
+  drop_penalty: -5.0
+  noise_penalty: -3.0
+
+# Feed theo chủ đề: truy vấn đã giới hạn nội dung, nên tin không có từ khóa vẫn được giữ (độ tin cậy thấp).
+topical_categories:
+  - Kinh tế Vĩ mô
+  - Trái phiếu
+  - Vàng & Hàng hóa
+  - Bất động sản
+  - Quy định chứng khoán
+  - Vĩ Mô & Phố Wall
+  - Doanh Nghiệp Quốc Tế
+  - Fed - Chính sách tiền tệ
+  - Fed - Phát biểu & Điều trần
+  - ECB - Thông cáo & Phát biểu
+
+# Không phải tin (mục lục, quảng cáo, khuyến mãi)
+noise:
+  vi: ["mục lục", "nhận quà", "mà không mất tiền", "trúng thưởng", "khuyến mãi"]
+  en: ["table of contents", "giveaway", "sweepstakes"]
+
+# Nhóm loại. Chỉ khớp trên TIÊU ĐỀ; khớp ở tóm tắt thì không đủ để loại.
+drop_groups:
+  giai_tri:
+    vi: ["showbiz", "nghệ sĩ", "ca sĩ", "diễn viên", "hoa hậu", "phim truyền hình", "phim điện ảnh", "thời trang", "đám cưới", "kết hôn", "ly hôn"]
+    en: ["celebrity", "actor", "actress", "singer", "rapper", "royal family", "wedding", "divorce", "premiere", "fashion", "recipe"]
+  the_thao:
+    vi: ["bóng đá", "cầu thủ", "thể thao", "olympic", "sea games"]
+    en: ["football", "soccer", "nba", "nfl", "olympics", "tournament"]
+  toi_pham_tai_nan:
+    vi: ["án mạng", "giết người", "sát hại", "hiếp dâm", "bắt cóc", "ma túy", "mại dâm", "hầu tòa", "phiên tòa", "tử vong", "thiệt mạng", "tai nạn giao thông"]
+    en: ["shooter", "shooting", "mass shooting", "murder", "homicide", "killed", "kills", "dies after", "died after", "funeral", "vigil"]
+  thoi_tiet_thien_tai:
+    vi: ["áp thấp nhiệt đới", "không khí lạnh", "nắng nóng", "mưa lớn", "ngập lụt", "lũ lụt", "động đất", "sạt lở", "hạn hán", "cháy rừng", "dự báo thời tiết"]
+    en: ["weather", "storm", "flood", "earthquake", "wildfire", "hurricane", "typhoon", "heat wave", "snowstorm", "drought"]
+  doi_song:
+    vi: ["người hùng", "huân chương", "dũng cảm", "lễ hội", "lễ chào cờ", "chùa", "đền thờ", "tâm linh", "tôn giáo", "triển lãm quốc phòng", "khí tài", "tàu ngầm"]
+    en: ["subway", "chef", "immigrant", "refugee", "march across", "protest", "honor the", "renames", "landmark", "fast food"]
+  du_lich_am_thuc:
+    vi: ["du lịch", "ẩm thực", "món ăn"]
+    en: ["chicken and waffles"]
+
+# Tín hiệu lõi cho nhà đầu tư (làn A)
+core:
+  vi: ["lãi suất", "tỷ giá", "tỉ giá", "lạm phát", "gdp", "tăng trưởng kinh tế", "ngân hàng", "tín dụng", "trái phiếu",
+       "cổ phiếu", "cổ đông", "chứng khoán", "vn-index", "vnindex", "hose", "hnx", "upcom", "doanh thu", "lợi nhuận",
+       "đầu tư", "dòng vốn", "m&a", "sáp nhập", "thâu tóm", "niêm yết", "huy động vốn", "cổ tức", "ngân sách", "thuế",
+       "xuất khẩu", "nhập khẩu", "cán cân thương mại", "giá vàng", "giá dầu", "bất động sản", "tín phiếu",
+       "dự trữ ngoại hối", "tỷ đồng", "tỉ đồng", "nghìn tỷ", "nghìn tỉ", "000 tỉ", "tỷ usd", "tỉ usd", "triệu usd", "thuế quan", "đầu tư công", "fdi"]
+  en: ["fed", "ecb", "inflation", "interest rate", "central bank", "monetary policy", "bond", "yield", "equity", "equities",
+       "stock market", "stocks", "market cap", "gdp", "bank", "credit", "earnings", "revenue", "profit", "investment",
+       "capital", "merger", "acquisition", "ipo", "dividend", "fiscal", "sovereign debt", "budget deficit", "tariff",
+       "commodity", "commodities", "crude", "oil", "gas", "gold price", "dollar", "guidance", "valuation", "recession",
+       "rate cut", "rate hike", "treasury", "hedge fund", "wall street", "sukuk", "fdi", "opec", "supply chain",
+       "semiconductor", "sanctions"]
+
+# Bối cảnh địa chính trị (làn B): vào bản tin khi có kênh tác động; thiếu kênh thì để tầng AI quyết định
+geo_context:
+  vi: ["xung đột", "chiến sự", "trừng phạt", "biển đỏ", "địa chính trị", "chuỗi cung ứng", "bán dẫn", "đàm phán thương mại", "bầu cử"]
+  en: ["hormuz", "red sea", "houthi", "iran", "sanction", "geopolitic", "trade war", "election", "shutdown", "nato", "blockade"]
+
+# Thực thể UAE và Vùng Vịnh. Dùng cho relevance_uae ở các phase sau; Phase 2 chỉ ghi cờ.
+entities:
+  uae:
+    en: ["uae", "u.a.e", "united arab emirates", "emirates", "emirati", "dubai", "abu dhabi", "adnoc", "cbuae", "dfm", "adx",
+         "sharjah", "masdar", "mubadala", "aed", "dirham"]
+    vi: ["ả rập thống nhất", "các tiểu vương quốc", "đubai", "dubai", "abu dhabi"]
+  gulf:
+    en: ["gcc", "saudi", "qatar", "kuwait", "bahrain", "oman", "opec", "hormuz", "houthi"]
+    vi: ["ả rập xê út", "ả-rập xê-út", "arab saudi", "vùng vịnh"]

@@ -1,0 +1,77 @@
+# Source Registry: khai báo nguồn tin. Thêm nguồn mới = thêm một mục ở đây, không sửa logic trung tâm.
+#
+# Trạng thái (tính tự động, không khai báo tay):
+#   ACTIVE          enabled: true và đã đủ cấu hình (có endpoint/truy vấn; có khóa trong biến môi trường nếu cần)
+#   DISABLED        enabled: false
+#   NOT_CONFIGURED  enabled: true nhưng thiếu cấu hình (endpoint, truy vấn hoặc khóa API)
+#
+# Quy tắc: KHÔNG tự đặt endpoint hay khóa API. Nguồn chưa xác minh để api_endpoint rỗng và enabled: false.
+# last_success_at, last_error: là trạng thái chạy, ghi vào docs/data/_nguon_trang_thai.json (không ghi vào file này).
+# reliability_score (0-100) do Sonsoto gán; để null cho tới khi gán.
+#
+# Các mục "uae_*" bên dưới là DANH MỤC NGUỒN CẦN NGHIÊN CỨU, không có nghĩa đã có API khả dụng.
+version: 1
+sources:
+  # ---------------- Việt Nam: nguồn đang chạy trong main.py (khai báo để quản lý; main.py chưa đọc file này) ----------------
+  - {source_id: vn_google_news, source_name: Google News RSS (Việt Nam), country: VN, market: VN, language: vi,
+     source_type: rss, api_endpoint: "https://news.google.com/rss", api_key_env: "", enabled: true, priority: 2,
+     polling_interval: "2/day", rate_limit: "", reliability_score: null, attribution_url: "https://news.google.com"}
+  - {source_id: vn_cafef, source_name: CafeF, country: VN, market: VN, language: vi, source_type: website,
+     api_endpoint: "https://cafef.vn/thi-truong-chung-khoan.chn", api_key_env: "", enabled: true, priority: 2,
+     polling_interval: "2/day", rate_limit: "", reliability_score: null, attribution_url: "https://cafef.vn",
+     note: "Cào HTML; điều khoản sử dụng chưa kiểm tra"}
+  - {source_id: vn_cafebiz, source_name: CafeBiz, country: VN, market: VN, language: vi, source_type: website,
+     api_endpoint: "https://cafebiz.vn/", api_key_env: "", enabled: true, priority: 2,
+     polling_interval: "2/day", rate_limit: "", reliability_score: null, attribution_url: "https://cafebiz.vn",
+     note: "Cào HTML; điều khoản sử dụng chưa kiểm tra"}
+  - {source_id: intl_mediastack, source_name: Mediastack, country: "", market: INTL, language: en, source_type: api,
+     api_endpoint: "http://api.mediastack.com/v1/news", api_key_env: MEDIA_STACK_API_KEY, enabled: true, priority: 3,
+     polling_interval: "2/day", rate_limit: "", reliability_score: null, attribution_url: "https://mediastack.com"}
+  - {source_id: intl_fed_rss, source_name: Federal Reserve (RSS), country: US, market: INTL, language: en, source_type: rss,
+     api_endpoint: "https://www.federalreserve.gov/feeds/press_monetary.xml", api_key_env: "", enabled: true, priority: 3,
+     polling_interval: "2/day", rate_limit: "", reliability_score: null, attribution_url: "https://www.federalreserve.gov"}
+  - {source_id: intl_ecb_rss, source_name: ECB (RSS), country: EU, market: INTL, language: en, source_type: rss,
+     api_endpoint: "https://www.ecb.europa.eu/rss/press.xml", api_key_env: "", enabled: true, priority: 3,
+     polling_interval: "2/day", rate_limit: "", reliability_score: null, attribution_url: "https://www.ecb.europa.eu"}
+
+  # ---------------- UAE: chỉ khai báo; chưa nguồn nào được xác minh ----------------
+  - source_id: uae_google_news
+    source_name: Google News RSS (UAE)
+    country: UAE
+    market: UAE
+    language: en
+    source_type: google_news
+    api_endpoint: ""
+    api_key_env: ""
+    enabled: false                 # bật sau khi thử trên máy có mạng (Phase 3)
+    priority: 1
+    polling_interval: "2/day"
+    rate_limit: ""
+    reliability_score: null
+    attribution_url: "https://news.google.com"
+    # Tham số vùng/ngôn ngữ dưới đây là GIẢ ĐỊNH CHƯA KIỂM CHỨNG
+    params: {hl: en-AE, gl: AE, ceid: "AE:en", verified: false}
+    queries: ["UAE economy", "UAE financial markets", "UAE banking", "UAE investment", "Dubai economy", "Abu Dhabi economy",
+              "UAE real estate", "UAE stock market", "UAE oil and gas", "UAE business", "UAE government policy",
+              "UAE inflation", "UAE interest rates", "UAE FDI", "UAE Vietnam trade", "UAE Vietnam investment"]
+  - {source_id: uae_gov_portal, source_name: UAE Government News, country: UAE, market: UAE, language: en, source_type: website,
+     api_endpoint: "", api_key_env: UAE_GOV_API_KEY, enabled: false, priority: 1, polling_interval: "", rate_limit: "",
+     reliability_score: null, attribution_url: ""}
+  - {source_id: uae_moec, source_name: UAE Ministry of Economy, country: UAE, market: UAE, language: en, source_type: website,
+     api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
+  - {source_id: uae_cbuae, source_name: Central Bank of the UAE (CBUAE), country: UAE, market: UAE, language: en, source_type: website,
+     api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
+  - {source_id: uae_adx, source_name: Abu Dhabi Securities Exchange (ADX), country: UAE, market: UAE, language: en, source_type: website,
+     api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
+  - {source_id: uae_dfm, source_name: Dubai Financial Market (DFM), country: UAE, market: UAE, language: en, source_type: website,
+     api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
+  - {source_id: uae_wam, source_name: Emirates News Agency (WAM), country: UAE, market: UAE, language: en, source_type: api,
+     api_endpoint: "", api_key_env: UAE_NEWS_API_KEY, enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
+  - {source_id: uae_dubai_media_office, source_name: Dubai Media Office, country: UAE, market: UAE, language: en, source_type: website,
+     api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
+  - {source_id: uae_abu_dhabi_media_office, source_name: Abu Dhabi Media Office, country: UAE, market: UAE, language: en, source_type: website,
+     api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
+  - {source_id: uae_business_press, source_name: "Báo và tạp chí kinh tế UAE (cần chọn tên cụ thể)", country: UAE, market: UAE, language: en, source_type: media,
+     api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
+  - {source_id: uae_research_data, source_name: "Tổ chức nghiên cứu và dữ liệu kinh tế UAE (cần chọn tên cụ thể)", country: UAE, market: UAE, language: en, source_type: api,
+     api_endpoint: "", api_key_env: "", enabled: false, priority: 2, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}

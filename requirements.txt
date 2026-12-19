@@ -1,0 +1,16 @@
+feedparser>=6.0.0
+pandas>=2.0.0
+beautifulsoup4>=4.12.0
+requests>=2.31.0
+google-genai>=0.3.0
+weasyprint>=61.0
+google-api-python-client>=2.100.0
+google-auth>=2.23.0
+google-auth-httplib2>=0.1.1
+
+# Bộ dựng PDF dự phòng (thuần Python, không cần libpango) — tự dùng khi WeasyPrint
+# không khởi động được (máy thiếu thư viện hệ thống). Xem pdf_report._ghi_pdf().
+reportlab>=4.0.0
+# Dùng để gộp hai phần của báo cáo song ngữ khi phải dùng bộ dựng dự phòng.
+pypdf>=3.17.0
+pyyaml>=6.0      # đọc config/*.yaml (bộ lọc tín hiệu, Source Registry)
