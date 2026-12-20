@@ -153,33 +153,13 @@ def test_workflow_chay_pytest_phai_cai_dat_pytest():
 
 
 # ----------------------------------------------------------------------
-# Lịch dự phòng 07:50 / 16:20 (giờ VN) của daily_news.yml
+# daily_news.yml chỉ chạy bằng tay / cron-job.org (không có lịch trong repo)
 # ----------------------------------------------------------------------
-def test_daily_news_co_lich_du_phong_dung_gio_va_chi_chay_khi_phien_chua_co():
+def test_daily_news_chi_chay_qua_workflow_dispatch_khong_co_schedule():
     bp = _wf("daily_news.yml")
     on = bp.get("on", bp.get(True))          # PyYAML đọc khoá `on` thành True
     assert "workflow_dispatch" in on, "phải giữ workflow_dispatch cho cron-job.org và nút Run workflow"
-    cron = sorted(x["cron"] for x in on["schedule"])
-    assert cron == ["20 9 * * *", "50 0 * * *"], "16:20 VN = 09:20 UTC; 07:50 VN = 00:50 UTC"
+    assert "schedule" not in on, "đã chọn chỉ dùng cron-job.org: lịch trong repo sẽ gây chạy trùng"
     build = bp["jobs"]["build-and-publish"]
     assert list(bp["jobs"].values())[0] is build, "test_workflows và các test khác đọc job đầu tiên là job build"
-    assert build["needs"] == "kiem-tra-phien" and "bo_qua" in build["if"]
-    gate = "\n".join(str(b.get("run", "")) for b in bp["jobs"]["kiem-tra-phien"]["steps"])
-    assert '"schedule"' in gate, "chỉ lịch dự phòng mới bị chặn khi phiên đã có; bấm nút/cron-job.org luôn chạy"
-
-
-def test_da_chay_phien(tmp_path):
-    import json
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-    sys.path.insert(0, GOC)
-    from tools import da_chay_phien as d
-    vn = ZoneInfo("Asia/Ho_Chi_Minh")
-    sang, chieu = datetime(2026, 12, 19, 7, 50, tzinfo=vn), datetime(2026, 12, 19, 16, 20, tzinfo=vn)
-    assert d.phien_va_ngay(sang, {}) == ("sang", "2026-12-19") and d.phien_va_ngay(chieu, {}) == ("chieu", "2026-12-19")
-    assert d.da_xuat_ban(str(tmp_path), sang, {}) is False                       # chưa có file ngày -> chạy
-    (tmp_path / "2026-12-19.json").write_text(json.dumps({"editions": {"sang": {"generated_at": "07:33"}}}), encoding="utf-8")
-    assert d.da_xuat_ban(str(tmp_path), sang, {}) is True                        # cron-job.org đã chạy phiên sáng -> bỏ qua
-    assert d.da_xuat_ban(str(tmp_path), chieu, {}) is False                      # phiên chiều vẫn phải chạy
-    (tmp_path / "2026-12-19.json").write_text("{hỏng", encoding="utf-8")
-    assert d.da_xuat_ban(str(tmp_path), sang, {}) is False                       # file hỏng -> cứ chạy, không bỏ lỡ phiên
+    assert "needs" not in build and "if" not in build, "job build chạy vô điều kiện khi được kích hoạt"
