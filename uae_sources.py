@@ -384,8 +384,15 @@ def thu_thap(
         tt.update(doc=len(tin), bo_qua_thieu_truong=bo, link_suy_ra=sum(1 for x in tin if x.link_suy_ra))
         tk["tai_ve"] += len(tin)
         max_h = (s.params or {}).get("max_age_hours")
+        loai_muc = {str(x).strip().lower() for x in (s.params or {}).get("exclude_sections", []) or []}
         for t in tin:
             it = _thanh_tin_kho(t)
+            # Tầng 0 (theo chuyên mục do chính báo gán): bỏ thể thao/giải trí/lối sống trước mọi xử lý khác
+            trung_muc = next((x for x in t.sections if x.strip().lower() in loai_muc), "")
+            if trung_muc:
+                tk["bi_loc"] += 1
+                ghi_loai(it, f"loai_muc_nguon:{trung_muc}")
+                continue
             if t.time_basis == "published" and dedup.qua_cu(t.published_at, max_h, bay_gio):
                 tk["qua_cu"] += 1
                 ghi_loai(it, "qua_cu")
