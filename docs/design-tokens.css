@@ -198,6 +198,12 @@
   --dur-fast:    120ms;
   --dur-base:    180ms;
   --dur-slow:    280ms;
+  --dur-bg:      700ms;   /* chuyển nền theo thị trường */
+
+  /* ── Thị trường: giá trị mặc định; index.html ghi đè từ config/markets.json khi chọn thị trường ── */
+  --market-scrim:  0.6;           /* độ phủ màu nền lên ảnh (0.3–0.95): càng cao ảnh càng mờ, chữ càng rõ */
+  --market-pos:    center;        /* vị trí cắt ảnh nền */
+  --market-accent: transparent;   /* màu nhấn của thị trường đang chọn */
 }
 
 /* ---------- Dark mode: chỉ đổi giá trị token ---------- */
