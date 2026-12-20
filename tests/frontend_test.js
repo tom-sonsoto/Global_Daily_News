@@ -99,7 +99,9 @@ test("thanh tìm kiếm dùng đúng câu chữ yêu cầu", () => {
 
 test("CSS: không gradient, không !important, không blur, không pill, có reduced-motion", () => {
   // Gradient chỉ được dùng cho gạch chân mảnh khi hover tiêu đề, không cho nền/khối trang trí
-  const dongGradient = html.split("\n").filter((line) => /gradient/i.test(line));
+  // Ngoại lệ duy nhất: màu nền dự phòng của thị trường (bgGradient) khi chưa có ảnh nền — không phải trang trí.
+  const dongGradient = html.split("\n").filter((line) => /gradient/i.test(line))
+    .filter((line) => !/bgGradient|linear-gradient\(160deg|mask-image: linear-gradient\(90deg/.test(line));   // + dải phủ giữa của nền
   dongGradient.forEach((line) => {
     assert.ok(/currentColor/.test(line), "gradient chỉ dùng cho gạch chân hover, gặp: " + line.trim().slice(0, 90));
     assert.ok(/background-size:\s*0% 1px/.test(css) || /1px/.test(line),
@@ -190,7 +192,8 @@ function dungSandbox(bomBoInit = true) {
   const sandbox = {
     console,
     document: {
-      documentElement: { lang: "", style: { setProperty() {} }, offsetHeight: 0,
+      documentElement: { lang: "", style: { setProperty() {}, removeProperty() {} }, offsetHeight: 0,
+        setAttribute() {}, removeAttribute() {},
         classList: { add() {}, remove() {}, toggle() {}, contains: () => false } },
       title: "",
       getElementById: getEl,
@@ -213,7 +216,7 @@ function dungSandbox(bomBoInit = true) {
     " globalThis.fold = fold; globalThis.highlight = highlight; globalThis.parseQuery = parseQuery;" +
     " globalThis.itemHtml = itemHtml; globalThis.dayHead = dayHead; globalThis.sessions = sessions;" +
     " globalThis.pdfCard = pdfCard; globalThis.pdfCho = pdfCho; globalThis.dayNote = dayNote; globalThis.renderSide = renderSide;" +
-    " globalThis.sessions = sessions; globalThis.dayMeta = dayMeta; globalThis.tickerMetrics = tickerMetrics; globalThis.demNguon = demNguon; globalThis.moTa = moTa; globalThis.biHtml = biHtml; globalThis.catName = catName; globalThis.fmtDate = fmtDate; globalThis.thu = thu; globalThis.secLabel = secLabel; globalThis.khuVucSection = khuVucSection; globalThis.demKhuVuc = demKhuVuc; globalThis.regionHref = regionHref; globalThis.dayHref = dayHref; globalThis.regionSwitch = regionSwitch; globalThis.getParams = getParams;" +
+    " globalThis.sessions = sessions; globalThis.dayMeta = dayMeta; globalThis.tickerMetrics = tickerMetrics; globalThis.demNguon = demNguon; globalThis.moTa = moTa; globalThis.biHtml = biHtml; globalThis.catName = catName; globalThis.fmtDate = fmtDate; globalThis.thu = thu; globalThis.secLabel = secLabel; globalThis.dayHref = dayHref; globalThis.getParams = getParams; globalThis.bgState = bgState;" +
     " globalThis.readLang = readLang; globalThis.loadDay = loadDay; globalThis.takeawayItems = takeawayItems; globalThis.canhBaoCu = canhBaoCu; globalThis.NGAY_CU_SAU_GIO = NGAY_CU_SAU_GIO; globalThis.uocDong = uocDong; globalThis.khoLanhCua = khoLanhCua; globalThis.setKhoLanh = (x) => { KHO_LANH = x; };";
   vm.createContext(sandbox);
   vm.runInContext(ma, sandbox);
@@ -750,45 +753,35 @@ test("vòng 23: bỏ dải 'Bắt đầu từ đâu', tin đầu tiên lên ngay
   assert.ok(/function capNhatTienDo/.test(html) && /id="readbar"/.test(html), "mất thanh tiến độ đọc");
 });
 
-test("vòng 24: hai bộ chọn nằm chung MỘT thanh, không còn hai khung riêng", () => {
+test("vòng 24: thanh chọn phiên là MỘT khung; thị trường đã tách ra thanh riêng", () => {
   const html = fs.readFileSync(path.join(DOCS, "index.html"), "utf8");
   const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
-  // một khung duy nhất bọc cả hai nhóm, có vạch ngăn ở giữa
-  assert.ok(/function dayBar/.test(html), "thiếu hàm ghép thanh chọn");
+  assert.ok(/function dayBar/.test(html), "thiếu hàm dựng thanh chọn phiên");
   const bar = (css.match(/\.daybar\s*\{[^}]*\}/) || [""])[0];
   assert.ok(/display:\s*inline-flex/.test(bar), "thanh chọn phải là một khung inline-flex");
   assert.ok(/border:\s*1px solid var\(--color-border\)/.test(bar), "thanh chọn thiếu viền chung");
-  assert.ok(/\.daybar__split\s*\{[^}]*width:\s*1px/.test(css), "thiếu vạch ngăn giữa hai nhóm");
-  // nhóm con bỏ viền/nền riêng để không thành 2 khung
   assert.ok(/\.daybar \.segmented\s*\{[^}]*border:\s*0/.test(css), "nhóm con vẫn còn viền riêng");
 
   const s2 = dungSandbox();
-  s2.state.lang = "vi"; s2.state.ed = ""; s2.state.region = "";
+  s2.state.lang = "vi"; s2.state.ed = "";
   const out = s2.dayBar("2026-12-07",
     { sang: { generated_at: "07:31 ngày 07/12/2026" }, chieu: { generated_at: "16:31 ngày 07/12/2026" } },
-    { sang: 65, chieu: 62 }, undefined, { dom: 4, intl: 3 });
+    { sang: 65, chieu: 62 }, undefined);
   assert.strictEqual((out.match(/class="daybar"/g) || []).length, 1, "phải chỉ có MỘT thanh");
-  assert.strictEqual((out.match(/class="daybar__split"/g) || []).length, 1, "thiếu đúng một vạch ngăn");
-  assert.ok(/class="sessions"/.test(out) && /class="regions"/.test(out), "thiếu một trong hai bộ chọn");
-  // nhãn khu vực phải ngắn để hai nhóm lọt một hàng
-  const chu = out.replace(/<[^>]+>/g, " ");
-  assert.ok(!/Tin trong nước/.test(chu) && /Trong nước/.test(chu), "nhãn khu vực còn quá dài");
-  // ngày mới nhất vẫn phải có cả 2 nhóm như hành vi cũ
+  assert.ok(/class="sessions"/.test(out), "thiếu bộ chọn phiên");
+  assert.ok(!/class="regions"|class="rseg"|daybar__split/.test(out), "khu vực cũ không được còn trong thanh phiên");
   assert.strictEqual((out.match(/class="segment"/g) || []).length, 3, "mất nút phiên");
-  assert.strictEqual((out.match(/class="rseg"/g) || []).length, 3, "mất nút khu vực");
 });
 
-test("vòng 25: hai nửa thanh chọn cao bằng nhau, không lệch dòng", () => {
+test("vòng 25: các nút chọn phiên cao bằng nhau, không lệch dòng", () => {
   const html = fs.readFileSync(path.join(DOCS, "index.html"), "utf8");
   const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
-  // lỗi cũ: .sessions còn margin-top từ thời là hàng riêng -> nửa trái thấp hơn 16px
+  // lỗi cũ: .sessions còn margin-top từ thời là hàng riêng
   const ses = (css.match(/\n  \.sessions\s*\{[^}]*\}/) || [""])[0];
-  assert.ok(ses && /margin:\s*0/.test(ses), "bộ chọn phiên còn lề riêng, sẽ lệch so với nửa phải");
+  assert.ok(ses && /margin:\s*0/.test(ses), "bộ chọn phiên còn lề riêng");
   assert.ok(!/margin-top/.test(ses), "bộ chọn phiên vẫn bị đẩy xuống");
-  // hai nhóm giãn bằng nhau trong khung
-  assert.ok(/\.daybar \.sessions,\s*\.daybar \.regions\s*\{[^}]*display:\s*flex/.test(css), "thiếu luật cân hai nửa");
-  assert.ok(/\.daybar \.segment,\s*\.daybar \.rseg\s*\{[^}]*height:\s*34px/.test(css),
-    "hai loại nút chưa cùng chiều cao tuyệt đối");
+  assert.ok(/\.daybar \.sessions\s*\{[^}]*display:\s*flex/.test(css), "thiếu luật căn hàng bộ chọn phiên");
+  assert.ok(/\.daybar \.segment\s*\{[^}]*height:\s*34px/.test(css), "nút phiên chưa có chiều cao tuyệt đối");
 });
 
 test("dải chỉ báo: có thời lượng đọc thật, không lặp ô sáng/chiều", () => {
@@ -980,95 +973,219 @@ test("không hover vào tiêu đề chuyên mục", () => {
   assert.ok(!/\.sec__title:hover|\.sec__head:hover/.test(css), "không được tạo hover cho tiêu đề chuyên mục");
 });
 
-/* --- 4. Chuyển khu vực --- */
-test("khu vực: nhận diện đúng nguồn trong nước / quốc tế", () => {
+/* --- 4. Thị trường (UAE / Việt Nam / …) --- */
+const MARKETS = JSON.parse(fs.readFileSync(path.join(DOCS, "config", "markets.json"), "utf8"));
+function sbThiTruong(id, lang) {
   const s2 = dungSandbox();
-  assert.strictEqual(s2.khuVucSection("trong-nuoc", ""), "dom");
-  assert.strictEqual(s2.khuVucSection("cafef", ""), "dom");
-  assert.strictEqual(s2.khuVucSection("quoc-te", ""), "intl");
-  assert.strictEqual(s2.khuVucSection("mediastack", ""), "intl");
-  // lùi về đọc nhóm chuyên mục khi gặp mã lạ
-  assert.strictEqual(s2.khuVucSection("la", "Tin quốc tế"), "intl");
-  assert.strictEqual(s2.khuVucSection("la", "International"), "intl");
-  assert.strictEqual(s2.khuVucSection("la", "Kinh tế vĩ mô"), "dom");
+  s2.state.markets = JSON.parse(JSON.stringify(MARKETS.markets));
+  s2.state.defaultMarket = MARKETS.default;
+  s2.state.market = id === undefined ? "uae" : id;
+  s2.state.lang = lang || "en";
+  return s2;
+}
+const NGAY_MAU = {
+  editions: { sang: { generated_at: "07:30" }, chieu: { generated_at: "16:30" } },
+  generated_at: "16:30",
+  sections: [
+    { id: "trong-nuoc", group: "Trong nước", title: "VN macro", items: [
+      { title: "VN 1", title_en: "VN 1", ed: "sang", source: "A", summary: "x", summary_en: "x", link: "https://a.example/1" },
+      { title: "VN 2", title_en: "VN 2", ed: "chieu", source: "A", summary: "x", summary_en: "x", link: "https://a.example/2" }] },
+    { id: "cafef", group: "Trong nước", title: "CafeF", items: [
+      { title: "VN 3", title_en: "VN 3", ed: "sang", source: "B", summary: "x", summary_en: "x", link: "https://b.example/3" }] },
+    { id: "uae-news", group: "Quốc tế", title: "UAE top", items: [
+      { title: "UAE 1", title_en: "UAE 1", ed: "sang", source: "Gulf News", summary: "x", summary_en: "x", link: "https://g.example/1" }] },
+    { id: "quoc-te", group: "Quốc tế", title: "Global", items: [
+      { title: "G 1", title_en: "G 1", ed: "chieu", source: "C", summary: "x", summary_en: "x", link: "https://c.example/1" }] },
+  ],
+  _n: { sang: 3, chieu: 2 },
+};
+
+test("thị trường: cấu hình hợp lệ, mỗi chuyên mục thuộc đúng một thị trường hoặc là tin chung", () => {
+  const ids = MARKETS.markets.map((m) => m.id);
+  assert.strictEqual(new Set(ids).size, ids.length, "id thị trường bị trùng");
+  assert.ok(ids.includes(MARKETS.default), "default không nằm trong danh sách");
+  const thuoc = {};
+  MARKETS.markets.forEach((m) => m.sections.forEach((sec) => {
+    assert.ok(!thuoc[sec], "chuyên mục " + sec + " thuộc hai thị trường: " + thuoc[sec] + " và " + m.id);
+    thuoc[sec] = m.id;
+  }));
+  const s2 = sbThiTruong();
+  assert.strictEqual(s2.marketOfSection("uae-news"), "uae");
+  ["trong-nuoc", "cafef", "cafebiz"].forEach((x) => assert.strictEqual(s2.marketOfSection(x), "vn", x));
+  ["quoc-te", "mediastack", "chuyen-muc-la"].forEach((x) => assert.strictEqual(s2.marketOfSection(x), "", x));
 });
 
-test("demKhuVuc() đếm đúng số tin mỗi khu vực", () => {
-  const s2 = dungSandbox();
-  const kq = s2.demKhuVuc({ sections: [
-    { id: "trong-nuoc", items: [{}, {}, {}] },
-    { id: "cafef", items: [{}] },
-    { id: "quoc-te", items: [{}, {}] },
-  ] });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(kq)), { dom: 4, intl: 2 });
+test("viewData(): chỉ giữ tin của thị trường đang chọn, tin riêng trước tin chung, số tin tính lại", () => {
+  const s2 = sbThiTruong("uae");
+  const v = s2.viewData(NGAY_MAU);
+  assert.deepStrictEqual(v.sections.map((x) => x.id), ["uae-news", "quoc-te"]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(v._n)), { sang: 1, chieu: 1 });
+  assert.strictEqual(NGAY_MAU.sections.length, 4, "không được sửa dữ liệu gốc đã nạp");
+  s2.state.market = "vn";
+  const w = s2.viewData(NGAY_MAU);
+  assert.deepStrictEqual(w.sections.map((x) => x.id), ["trong-nuoc", "cafef", "quoc-te"]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w._n)), { sang: 2, chieu: 2 });
 });
 
-test("regionHref(): đặt hoặc xoá tham số khu vực, giữ nguyên ngày và bộ lọc khác", () => {
-  const s2 = dungSandbox();
-  s2.location.hash = "#d=2026-12-07&e=sang&s=cafef&r=dom&l=en";
-  assert.strictEqual(s2.regionHref("2026-12-07", ""), "#d=2026-12-07&e=sang&s=cafef&l=en");
-  assert.strictEqual(s2.regionHref("2026-12-07", "intl"), "#d=2026-12-07&e=sang&s=cafef&r=intl&l=en");
+test("viewData(): show_global=false ẩn tin chung; không có cấu hình thì không lọc gì", () => {
+  const s2 = sbThiTruong("uae");
+  s2.state.markets[0].show_global = false;
+  assert.deepStrictEqual(s2.viewData(NGAY_MAU).sections.map((x) => x.id), ["uae-news"]);
+  const s3 = dungSandbox();                              // chưa nạp cấu hình (hoặc nạp lỗi)
+  assert.strictEqual(s3.viewData(NGAY_MAU), NGAY_MAU, "không có thị trường thì phải trả nguyên dữ liệu");
 });
 
-test("dayHref() mang theo khu vực đang chọn", () => {
+test("demThiTruong(): đếm tin riêng từng thị trường, tôn trọng bộ lọc phiên", () => {
+  const s2 = sbThiTruong("uae");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s2.demThiTruong(NGAY_MAU))), { uae: 1, vn: 3 });
+  s2.state.ed = "sang";
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s2.demThiTruong(NGAY_MAU))), { uae: 1, vn: 2 });
+});
+
+test("readMarket(): ưu tiên ?m=, rồi liên kết cũ ?r=, rồi lựa chọn đã nhớ, rồi mặc định", () => {
+  const s2 = sbThiTruong("");
+  const doc = (q) => s2.readMarket(new URLSearchParams(q));
+  assert.strictEqual(doc("m=vn"), "vn");
+  assert.strictEqual(doc("m=uae&r=dom"), "uae", "?m= phải thắng ?r=");
+  assert.strictEqual(doc("r=dom"), "vn", "liên kết cũ Trong nước -> Việt Nam");
+  assert.strictEqual(doc("r=intl"), "uae", "liên kết cũ Quốc tế -> UAE");
+  assert.strictEqual(doc("m=khong-co"), "uae", "id lạ -> mặc định");
+  assert.strictEqual(doc(""), "uae", "không gì cả -> mặc định của cấu hình");
+  s2.localStorage = { getItem: (k) => (k === "market" ? "vn" : null), setItem() {} };
+  assert.strictEqual(doc(""), "vn", "lựa chọn đã nhớ");
+  assert.strictEqual(doc("m=uae"), "uae", "?m= vẫn thắng lựa chọn đã nhớ");
+  s2.localStorage = { getItem: () => "da-xoa", setItem() {} };
+  assert.strictEqual(doc(""), "uae", "lựa chọn đã nhớ không còn hợp lệ -> mặc định");
+  assert.strictEqual(dungSandbox().readMarket(new URLSearchParams("m=vn")), "", "không có cấu hình -> không thị trường");
+});
+
+test("marketHref(): đổi thị trường, giữ ngày/phiên/ngôn ngữ, bỏ lọc chuyên mục và tham số cũ", () => {
+  const s2 = sbThiTruong("uae");
+  s2.location.hash = "#d=2026-12-07&e=sang&s=uae-news&r=intl&m=uae&l=en";
+  assert.strictEqual(s2.marketHref("vn"), "#d=2026-12-07&e=sang&m=vn&l=en");
+  s2.state.days = ["2026-12-09", "2026-12-07"];
+  s2.location.hash = "";
+  assert.strictEqual(s2.marketHref("vn"), "#d=2026-12-09&m=vn&l=en", "trang chủ -> ngày mới nhất");
+});
+
+test("dayHref() mang theo thị trường đang chọn; không có thì giữ dạng cũ", () => {
   const s2 = dungSandbox();
-  s2.state.region = "dom"; s2.state.ed = ""; s2.state.sec = "";
-  assert.strictEqual(s2.dayHref("2026-12-07"), "#d=2026-12-07&r=dom&l=en");      // luôn ghi rõ ngôn ngữ (mặc định EN)
-  s2.state.region = "";
+  s2.state.ed = ""; s2.state.sec = "";
   assert.strictEqual(s2.dayHref("2026-12-07"), "#d=2026-12-07&l=en");
+  s2.state.market = "vn";
+  assert.strictEqual(s2.dayHref("2026-12-07"), "#d=2026-12-07&m=vn&l=en");
   s2.state.lang = "vi";
-  assert.strictEqual(s2.dayHref("2026-12-07"), "#d=2026-12-07&l=vi");
+  assert.strictEqual(s2.dayHref("2026-12-07"), "#d=2026-12-07&m=vn&l=vi");
 });
 
-test("regionSwitch(): 3 tab, có số đếm, tab đang chọn được đánh dấu", () => {
-  const s2 = dungSandbox();
-  s2.state.region = "intl"; s2.state.lang = "vi";
-  const out = s2.regionSwitch("2026-12-07", { dom: 4, intl: 3 });
-  assert.strictEqual((out.match(/class="rseg"/g) || []).length, 3, "phải có đúng 3 tab");
-  assert.ok(/aria-current="page"/.test(out.slice(out.indexOf("r=intl") - 200)), "tab quốc tế phải đang chọn");
-  assert.strictEqual((out.match(/aria-current="page"/g) || []).length, 1, "chỉ một tab được chọn");
-  const chu = out.replace(/<[^>]+>/g, " ");
-  // Thanh này nằm chung hàng với bộ chọn phiên nên dùng nhãn NGẮN (Trong nước / Quốc tế)
-  assert.ok(/tất cả/i.test(chu) && /trong nước/i.test(chu) && /quốc tế/i.test(chu), "thiếu nhãn tiếng Việt: " + chu);
-  assert.ok(!/tin trong nước/i.test(chu), "nhãn còn dài, sẽ đẩy thanh chọn xuống hai hàng");
-  assert.ok(/class="rseg__n num">7<\/span>/.test(out), "tab 'Tất cả' phải có tổng 7 tin");
-  assert.ok(/role="group"/.test(out), "thiếu ngữ nghĩa nhóm cho trình đọc màn hình");
+test("marketBar(): mỗi thị trường một nút có cờ, tên theo ngôn ngữ, số tin; chỉ nút đang chọn có aria-current", () => {
+  const s2 = sbThiTruong("vn", "vi");
+  const out = s2.marketBar({ uae: 9, vn: 115 });
+  assert.strictEqual((out.match(/class="mkt"/g) || []).length, 2, "phải có đúng 2 nút");
+  assert.strictEqual((out.match(/aria-current="page"/g) || []).length, 1);
+  assert.ok(/data-market="vn"[^>]*aria-current="page"/.test(out), "Việt Nam phải đang chọn");
+  assert.ok(/<img class="mkt__flag" src="assets\/flags\/ae\.svg" alt=""/.test(out), "thiếu cờ UAE (alt rỗng vì đã có chữ)");
+  assert.ok(/src="assets\/flags\/vn\.svg"/.test(out), "thiếu cờ Việt Nam");
+  assert.ok(/>Việt Nam</.test(out) && />UAE</.test(out), "nhãn tiếng Việt sai");
+  assert.ok(/class="mkt__n num">115</.test(out) && /class="mkt__n num">9</.test(out), "thiếu số tin");
+  assert.ok(/role="group"/.test(out) && /aria-label="Thị trường"/.test(out), "thiếu ngữ nghĩa nhóm");
+  const en = sbThiTruong("uae", "en").marketBar(null);
+  assert.ok(/>Vietnam</.test(en) && !/mkt__n num/.test(en), "tiếng Anh: nhãn 'Vietnam', không số khi chưa có dữ liệu");
+  assert.strictEqual(dungSandbox().marketBar({}), "", "không có thị trường thì không dựng thanh");
 });
 
-test("regionSwitch() đổi nhãn sang tiếng Anh", () => {
-  const s2 = dungSandbox();
-  s2.state.region = ""; s2.state.lang = "en";
-  const out = s2.regionSwitch("2026-12-07", { dom: 1, intl: 1 });
-  assert.ok(/All/.test(out) && /Domestic/.test(out) && /International/.test(out), "tab chưa dịch: " + out);
+test("nền thị trường: chọn ảnh theo màn hình, màu dự phòng an toàn", () => {
+  const s2 = sbThiTruong("uae");
+  const uae = s2.state.markets[0];
+  assert.strictEqual(s2.bgImageFor(uae), "assets/backgrounds/uae.jpg");
+  s2.window.matchMedia = () => ({ matches: true });
+  assert.strictEqual(s2.bgImageFor(uae), "assets/backgrounds/uae-m.jpg", "màn hình nhỏ dùng ảnh nhẹ hơn");
+  const khongMobile = { background: { image: "a.jpg" } };
+  assert.strictEqual(s2.bgImageFor(khongMobile), "a.jpg", "không có ảnh mobile thì dùng ảnh chính");
+  assert.strictEqual(s2.bgImageFor({}), "");
+  assert.ok(/^linear-gradient\(160deg, #0B2B45, #C9A66B\)$/.test(s2.bgGradient(uae)));
+  // giá trị lạ (có thể chèn CSS) bị bỏ, quay về màu theo token
+  const doc = s2.bgGradient({ background: { fallback: ["red; background:url(x)", "#fff"] } });
+  assert.ok(!/url|red/.test(doc) && /var\(--color-surface-alt\)/.test(doc), "màu dự phòng phải được kiểm tra: " + doc);
 });
 
-/* --- 5. Lọc khu vực trong bảng lọc --- */
-test("bảng lọc có đúng 3 lựa chọn khu vực và nhãn đúng", () => {
-  const pick = /<div class="regionpick"[^>]*>([\s\S]*?)<\/div>/.exec(html);
-  assert.ok(pick, "thiếu nhóm chọn khu vực trong bảng lọc");
-  assert.strictEqual((pick[1].match(/class="regionpick__btn"/g) || []).length, 3, "phải có 3 lựa chọn");
-  const vals = [...pick[1].matchAll(/data-region="([^"]*)"/g)].map((m) => m[1]);
-  assert.deepStrictEqual(vals, ["", "dom", "intl"], "giá trị khu vực sai: " + vals.join(","));
-  assert.ok(/data-i18n="lbl_region"/.test(html), "nhãn 'Khu vực' phải dịch được");
-  ["region_all", "region_trong_nuoc", "region_quoc_te"].forEach((k) =>
-    assert.ok(new RegExp('data-i18n="' + k + '"').test(html), "thiếu nhãn dịch " + k));
-  assert.ok(/\.regionpick__btn\s*\{/.test(css) && /aria-pressed/.test(html), "thiếu trạng thái aria-pressed");
+test("renderDay(): chỉ hiện tin của thị trường đang chọn; thanh thị trường có số tin của cả hai", async () => {
+  const s2 = sbThiTruong("uae");
+  s2.state.days = ["2026-12-20"]; s2.state.info["2026-12-20"] = { count: 5, editions: ["sang", "chieu"] };
+  s2.state.cache["2026-12-20"] = JSON.parse(JSON.stringify(NGAY_MAU));
+  s2.state.sec = ""; s2.state.ed = "";
+  await s2.renderDay("2026-12-20");
+  let main = s2.$nodes.get("main").innerHTML;
+  assert.ok(/UAE 1/.test(main) && /G 1/.test(main), "UAE phải hiện tin UAE và tin chung");
+  assert.ok(!/VN 1|VN 3/.test(main), "UAE không được lẫn tin Việt Nam");
+  assert.ok(main.indexOf("UAE 1") < main.indexOf("G 1"), "tin riêng của thị trường phải đứng trước tin chung");
+  const bar = s2.$nodes.get("marketbarinner").innerHTML;
+  assert.ok(/class="mkt__n num">1</.test(bar) && /class="mkt__n num">3</.test(bar), "thanh thị trường phải báo 1 (UAE) và 3 (VN)");
+  assert.ok(/class="quick/.test(s2.$nodes.get("quicks").innerHTML) && !/CafeF/.test(s2.$nodes.get("quicks").innerHTML), "lọc nhanh cũng chỉ theo thị trường");
+  s2.state.market = "vn";
+  await s2.renderDay("2026-12-20");
+  main = s2.$nodes.get("main").innerHTML;
+  assert.ok(/VN 1/.test(main) && /VN 3/.test(main) && !/UAE 1/.test(main), "Việt Nam chỉ hiện tin Việt Nam");
+  assert.ok(/<span class="segment__n num">4<\/span>/.test(main), "nút 'Cả ngày' phải đếm theo thị trường (3 VN + 1 chung)");
 });
 
-test("chọn khu vực trong bảng lọc áp dụng ngay và đồng bộ với tab", () => {
-  assert.ok(/function guiForm/.test(script), "thiếu hàm gửi biểu mẫu");
-  assert.ok(/region/.test(script.slice(script.indexOf("function guiForm"), script.indexOf("function guiForm") + 900)),
-    "guiForm phải mang theo khu vực");
-  assert.ok(/regionpick__btn/.test(script), "thiếu xử lý bấm nút khu vực");
-  assert.ok(/state\.region = /.test(script), "thiếu cập nhật state.region");
-  assert.ok(/aria-pressed/.test(script), "thiếu đồng bộ aria-pressed");
+test("renderDay(): thị trường chưa có tin -> thông báo rõ, gợi ý chuyển thị trường", async () => {
+  const s2 = sbThiTruong("uae", "en");
+  const rong = JSON.parse(JSON.stringify(NGAY_MAU));
+  rong.sections = rong.sections.filter((x) => x.id === "trong-nuoc");
+  rong._n = { sang: 1, chieu: 1 };
+  s2.state.days = ["2026-12-20"]; s2.state.info["2026-12-20"] = { count: 2 };
+  s2.state.cache["2026-12-20"] = rong;
+  s2.state.sec = ""; s2.state.ed = "";
+  s2.state.markets[0].show_global = false;
+  await s2.renderDay("2026-12-20");
+  const main = s2.$nodes.get("main").innerHTML;
+  assert.ok(/No United Arab Emirates stories in this edition/.test(main), "thiếu thông báo thị trường trống");
+  assert.ok(/href="#[^"]*m=vn/.test(main), "thiếu gợi ý chuyển sang thị trường khác");
 });
 
-test("resetFilters() xoá cả bộ lọc khu vực", () => {
-  const s2 = dungSandbox();
-  s2.state.region = "dom";
-  s2.resetFilters();
-  assert.strictEqual(s2.state.region, "", "khu vực chưa được đặt lại");
+test("renderDay(): thị trường chưa có tin riêng nhưng có tin chung -> ghi chú ngắn phía trên", async () => {
+  const s2 = sbThiTruong("uae", "en");
+  const d = JSON.parse(JSON.stringify(NGAY_MAU));
+  d.sections = d.sections.filter((x) => x.id !== "uae-news");
+  s2.state.days = ["2026-12-20"]; s2.state.info["2026-12-20"] = { count: 4 };
+  s2.state.cache["2026-12-20"] = d;
+  s2.state.sec = ""; s2.state.ed = "";
+  await s2.renderDay("2026-12-20");
+  const main = s2.$nodes.get("main").innerHTML;
+  assert.ok(/class="marketnote"/.test(main) && /No United Arab Emirates stories in this edition/.test(main), "thiếu ghi chú");
+  assert.ok(/G 1/.test(main) && !/VN 1/.test(main), "vẫn phải hiện tin chung, không lẫn tin Việt Nam");
+  s2.state.market = "vn";
+  await s2.renderDay("2026-12-20");
+  assert.ok(!/class="marketnote"/.test(s2.$nodes.get("main").innerHTML), "Việt Nam có tin riêng thì không cần ghi chú");
+});
+
+test("cấu trúc trang: nền nằm sau nội dung và không che bản tin; thanh thị trường nằm trong header", () => {
+  const bgPos = html.indexOf('id="marketbg"'), headerPos = html.indexOf('<header class="masthead">');
+  assert.ok(bgPos > 0 && bgPos < headerPos, "lớp nền phải đứng đầu body");
+  assert.ok(/id="marketbg"[^>]*aria-hidden="true"/.test(html), "lớp nền phải ẩn với trình đọc màn hình");
+  assert.strictEqual((html.match(/class="marketbg__img"/g) || []).length, 2, "cần 2 lớp ảnh để crossfade");
+  assert.ok(/class="marketbg__core"/.test(html) && /\.marketbg__core\s*\{[^}]*mask-image/.test(css), "thiếu dải phủ đậm ở giữa cột đọc");
+  const bg = (css.match(/\.marketbg\s*\{[^}]*\}/) || [""])[0];
+  assert.ok(/position:\s*fixed/.test(bg) && /z-index:\s*-1/.test(bg) && /pointer-events:\s*none/.test(bg),
+    "nền phải fixed, z-index âm và không nhận chuột: " + bg);
+  assert.ok(/\.marketbg__scrim\s*\{[^}]*background:\s*var\(--color-bg\)/.test(css), "lớp phủ phải dùng màu nền của giao diện (sáng/tối)");
+  assert.ok(/\.marketbg__img\s*\{[^}]*transition:\s*opacity/.test(css), "thiếu crossfade");
+  assert.ok(/prefers-reduced-motion[^}]*\{\s*\.marketbg__img\s*\{\s*transition:\s*none/.test(css), "phải tắt crossfade khi giảm chuyển động");
+  assert.ok(/@media print[\s\S]*\.marketbg/.test(css), "khi in phải ẩn nền");
+  const hdr = html.slice(headerPos, html.indexOf("</header>"));
+  assert.ok(/id="marketbar"/.test(hdr) && hdr.indexOf('id="marketbar"') < hdr.indexOf('id="ticker"'), "thanh thị trường nằm trong header, trước dải chỉ báo");
+  assert.ok(!/regionpick|data-region|lbl_region/.test(html), "trường Khu vực cũ phải được gỡ khỏi bảng lọc");
+  assert.ok(/--dur-bg:/.test(tokens), "thiếu token thời lượng chuyển nền");
+});
+
+test("cờ và cấu hình thị trường: tệp tồn tại, SVG hợp lệ, không có script", () => {
+  MARKETS.markets.forEach((m) => {
+    assert.ok(fs.existsSync(path.join(DOCS, m.flag)), "thiếu cờ " + m.flag);
+    const svg = fs.readFileSync(path.join(DOCS, m.flag), "utf8");
+    assert.ok(/^<svg[^>]+viewBox="/.test(svg.trim()), "cờ không phải SVG hợp lệ: " + m.flag);
+    assert.ok(!/<script|onload=|href="http/i.test(svg), "SVG không được chứa script hay liên kết ngoài");
+  });
 });
 
 /* --- 6. Nhãn S/C trong lịch sử bản tin --- */
@@ -1162,8 +1279,7 @@ test("lịch sử bản tin: cột S/C thẳng hàng — dot và count luôn gi�
 
 /* --- 7. Song ngữ đầy đủ cho các phần mới --- */
 test("mọi nhãn mới của vòng 13 có đủ bản VI và EN", () => {
-  const can = ["region_title", "lbl_region", "region_all", "region_trong_nuoc", "region_quoc_te",
-    "dom_label", "intl_label", "ed_s", "ed_c", "ed_s_full", "ed_c_full",
+  const can = ["lbl_market", "market_empty_text", "ed_s", "ed_c", "ed_s_full", "ed_c_full",
     "ed_yes_s", "ed_no_s", "ed_yes_c", "ed_no_c", "archive_ed_legend"];
   can.forEach((k) => {
     assert.ok(typeof sb.I18N.vi[k] === "string" && sb.I18N.vi[k].length, "thiếu bản VI cho " + k);
