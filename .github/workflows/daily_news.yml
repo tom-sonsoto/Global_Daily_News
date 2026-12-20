@@ -1,7 +1,8 @@
 name: Bao cao tin tuc thi truong hang ngay
 
 on:
-  workflow_dispatch: {}  # kich hoat qua nut "Run workflow" hoac API (cron-job.org goi vao day)
+  workflow_dispatch: {}
+  # kich hoat qua nut "Run workflow" hoac API (cron-job.org goi vao day)
   # LICH DU PHONG trong repo (gio UTC = gio VN - 7): 07:50 VN -> ban sang xuat ban khoang 08:00; 16:20 VN -> ban chieu khoang 16:30.
   # Chi chay khi phien do CHUA co ban tin (job "kiem-tra-phien" o cuoi file), nen khong chay trung voi cron-job.org.
   # Luu y: GitHub co the tre lich vai phut den hon nua gio luc cao diem, nen khong dam bao dung 08:00/16:30.
@@ -9,26 +10,8 @@ on:
   #   - cron: "50 0 * * *"
   #   - cron: "20 9 * * *"
 
-# Chi cho phep 1 luot chay tai mot thoi diem (tranh 2 luot cung ghi vao kho luu tru)
-concurrency:
-  group: daily-news
-  cancel-in-progress: false
-
-env:
-  # Moi lan chay xuat 3 bao cao: tieng Viet, tieng Anh, song ngu (xem pdf_report.py).
-  # Ten file: Daily_News_Vietnamese|English|Bilingual_YYYY-MM-DD_HHMMSS.pdf
-  # va luu vao docs/pdf/YYYY-MM-DD-<phien>[-en|-bi].pdf
-
-  # ===== CONG TAC GUI EMAIL =====
-  # "false" = TAM TAT (hien tai).  Muon gui email lai: doi thanh "true" roi Commit.
-  # Khi bat lai, buoc "Cho den 8h00" ben duoi tu dong chay tro lai.
-  ENABLE_EMAIL: "false"
-
 jobs:
   build-and-publish:
-    # Chay khi: bam nut/API (luon chay) HOAC lich du phong ma phien nay chua co ban tin
-    needs: kiem-tra-phien
-    if: needs.kiem-tra-phien.outputs.bo_qua != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -170,23 +153,3 @@ jobs:
         id: deployment3
         if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
         uses: actions/deploy-pages@v4
-
-  # Dat o cuoi file (thu tu khai bao khong anh huong thu tu chay; test_workflows doc job dau tien la job build).
-  kiem-tra-phien:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      bo_qua: ${{ steps.kt.outputs.bo_qua }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Phien hien tai da co ban tin chua? (chi xet voi lich du phong)
-        id: kt
-        run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(python3 tools/da_chay_phien.py)" = "true" ]; then
-            echo "Phien nay da co ban tin (do cron-job.org hoac lan chay truoc) -> bo qua lich du phong."
-            echo "bo_qua=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "bo_qua=false" >> "$GITHUB_OUTPUT"
-          fi
