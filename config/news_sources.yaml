@@ -70,7 +70,7 @@ sources:
     rate_limit: "1 yêu cầu/lần chạy"
     reliability_score: null
     attribution_url: "https://gulfnews.com"
-    params: {max_age_hours: 48, filter_policy: keep_only, verified: false}
+    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
     note: >-
       CẤU TRÚC CHƯA XÁC MINH (sandbox không truy cập được; chỉ có ảnh chụp). ĐIỀU KHOẢN: Terms & Conditions của Gulf News
       (Al Nisr Publishing) cấm sao chép/đăng lại nội dung và ghi "non-commercial use only", mọi sử dụng khác cần văn bản
@@ -90,7 +90,7 @@ sources:
     rate_limit: "1 yêu cầu/lần chạy"
     reliability_score: null
     attribution_url: "https://www.khaleejtimes.com"
-    params: {max_age_hours: 48, filter_policy: keep_only, verified: false}
+    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
     note: >-
       Cấu trúc đã thấy trong phản hồi mẫu (status/data[]). Link bài = base + slug là SUY RA (phản hồi mẫu không có trường
       url). ĐIỀU KHOẢN: chưa tìm thấy trang điều khoản sử dụng (chỉ có Privacy Notice) -> CHƯA XÁC MINH; robots.txt chưa kiểm tra.
