@@ -67,6 +67,8 @@ Core design point: **PDFs are built from the same archive the website displays**
 | `tools/kiem_tra_nguon.py` | Live check of the UAE endpoints (run it on a machine with internet; read-only) |
 | `docs/index.html` | Website: reads `data/index.json` + `data/YYYY-MM-DD.json`, language switch, 3 PDF downloads |
 | `docs/design-tokens.css` | All design tokens (colour, type, spacing, radius, shadow) of the website |
+| `docs/config/markets.json` | **Market registry**: per market its sections, flag, accent colour, background image(s), scrim, credit |
+| `docs/assets/flags/`, `docs/assets/backgrounds/` | Flag SVGs (included) and background photos (uploaded by you) |
 | `tests/` | Tests for PDF, archive, pipeline, UAE sources, de-duplication, filter, UI (no network / AI calls) |
 
 ---
@@ -136,9 +138,17 @@ three PDFs with equivalent layout. The switch is logged.
   Proper names, tickers and indices (VN-Index, HOSE…) are not translated. The language is written
   explicitly in links (`&l=en` / `&l=vi`) so shared links never change meaning, and a reader who chose
   Vietnamese is remembered (`localStorage`).
-* **UAE first:** the `uae-news` section is always the first section of a day, and the "Daily takeaways"
-  column opens with UAE stories. In the region filter, UAE sits under *International* until a dedicated UAE
-  tab is added.
+* **Markets (UAE / Vietnam / …):** a **market bar** under the header has one button per market with its flag
+  and story count. The page shows only that market's sections, followed by the shared global-macro sections
+  (switch off per market with `show_global: false`). The choice is written in the link (`&m=uae` / `&m=vn`),
+  remembered in `localStorage`, and old links (`?r=dom|intl`) still work. The first visit opens `default` from
+  the config (UAE). Search still covers all markets. Markets are defined in `docs/config/markets.json`, so
+  adding one needs no code change — see [`HUONG_DAN_THI_TRUONG.md`](HUONG_DAN_THI_TRUONG.md) (Vietnamese).
+* **Market background:** each market has a full-screen photo **behind** the page (`z-index: -1`, no pointer
+  events) under a scrim in the page's own background colour, denser behind the reading column so text stays
+  legible in light and dark mode. Two layers cross-fade on switch; phones get a lighter `image_mobile`; Data
+  Saver skips the photo. If an image is missing the page shows a fallback colour — it never breaks. Photos
+  are uploaded by you to `docs/assets/backgrounds/`; check each photo's licence and use `credit` for attribution.
 
 ### Bilingual mode (`v=bi`)
 
@@ -165,8 +175,7 @@ Direction: **content leads, tools step back** — a financial newspaper surface,
   per day (`S`/`C` in Vietnamese, `M`/`A` in English). A label is **on** only when that session really has
   stories (`ed_counts` in `index.json`) and **dim with a dashed border** otherwise — no guessed data.
 * **Day hero:** the date is the headline (serif, 26–32 px); *All day / Morning / Afternoon* is a text
-  segmented summary with tabular numbers; on the right a **region switcher** *All / Domestic /
-  International* (`?r=dom|intl`) with counts, synchronised with the popover filter.
+  segmented summary with tabular numbers (counts follow the selected market).
 * **Story item:** metadata line (`category · source · time · session`, 11 px) → **serif headline 19 px / 700
   / 1.4 for every story** → 14 px muted summary, in a white card (1 px border, 8 px radius, 20 px padding).
 * **Section header:** 25 px / 700, uppercase eyebrow, 2 px rule, count label on the right. The UAE section's
@@ -245,8 +254,8 @@ Notes: `PHIEN=sang|chieu` forces the session for test runs; email is sent only w
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q tests/          # 203 tests: PDF, archive, pipeline, UAE sources, de-duplication, filter, workflows…
-node tests/frontend_test.js         # 92 UI tests (Node.js >= 18)
+python -m pytest -q tests/          # 209 tests: PDF, archive, pipeline, UAE sources, de-duplication, filter, workflows…
+node tests/frontend_test.js         # 97 UI tests (Node.js >= 18)
 python -m tools.soat_du_lieu        # audit the real archive; --nghiem-khac = errors only, exit code 1
 python -m tools.kiem_tra_kho        # archive must stay lean (PDF count, size, daily JSON size)
 ```
@@ -285,7 +294,8 @@ Reads all `docs/data/*.json` and reports **errors** (block merge) and **warnings
 * `tests/test_workflows.py` — workflow structure (tests before fetching, `workflow_dispatch` only, no `schedule`). It reads
   `.github/workflows/daily_news.yml`, so that file and the test must be updated together.
 * `tests/frontend_test.js` — UI: three-language download block, `pdfCho()`, labels per language, default
-  English, UAE-first ordering, region filter, `ed_counts`, S/C ↔ M/A labels, tokens.
+  English, market switching (view filter, counts, links, background layers), `ed_counts`, S/C ↔ M/A labels, tokens.
+* `tests/test_markets.py` — validates `docs/config/markets.json`: unique ids, real sections, flag SVGs, safe background settings, image weight once uploaded.
 
 The tests do **not** call Gemini, the network or email, and consume no API credit.
 
@@ -507,6 +517,8 @@ Khaleej Times API (UAE)┘                  docs/data/index.json ┘    │     
 | `tools/kiem_tra_nguon.py` | Kiểm tra trực tiếp hai endpoint UAE (chạy trên máy có mạng; chỉ đọc) |
 | `docs/index.html` | Trang web: đọc `data/index.json` + `data/YYYY-MM-DD.json`, chuyển ngôn ngữ, tải 3 bản PDF |
 | `docs/design-tokens.css` | Toàn bộ token thiết kế (màu, chữ, khoảng cách, bo góc, bóng đổ) của trang web |
+| `docs/config/markets.json` | **Danh sách thị trường**: chuyên mục, cờ, màu nhấn, ảnh nền, độ phủ, ghi nguồn ảnh của từng thị trường |
+| `docs/assets/flags/`, `docs/assets/backgrounds/` | Cờ SVG (đã kèm) và ảnh nền (bạn tự upload) |
 | `tests/` | Kiểm thử PDF, kho, quy trình, nguồn UAE, chống trùng, bộ lọc, giao diện (không gọi mạng/AI) |
 
 ---
@@ -573,8 +585,18 @@ với bố cục tương đương. Lần chuyển đổi được ghi rõ trong 
   chuyên mục, nhãn phiên, thông báo rỗng/lỗi và nhãn nút tải. Tên riêng, mã cổ phiếu, chỉ số (VN-Index,
   HOSE…) không bị dịch. Ngôn ngữ được ghi rõ trong liên kết (`&l=en` / `&l=vi`) nên link đã chia sẻ không đổi
   nghĩa; người đọc đã chọn tiếng Việt sẽ được nhớ (`localStorage`).
-* **UAE lên trước:** mục `uae-news` luôn là mục đầu tiên của một ngày, cột "Tóm tắt nhanh trong ngày" mở đầu
-  bằng tin UAE. Ở bộ lọc khu vực, UAE nằm trong *Quốc tế* cho đến khi có tab UAE riêng.
+* **Thị trường (UAE / Việt Nam / …):** **thanh thị trường** dưới header có mỗi thị trường một nút kèm quốc kỳ
+  và số tin. Trang chỉ hiện các chuyên mục của thị trường đó, rồi tới các chuyên mục tin vĩ mô toàn cầu dùng
+  chung (tắt theo từng thị trường bằng `show_global: false`). Lựa chọn nằm trong liên kết (`&m=uae` /
+  `&m=vn`), được nhớ trong `localStorage`, liên kết cũ (`?r=dom|intl`) vẫn dùng được; lần đầu vào trang mở
+  `default` trong cấu hình (UAE). Tìm kiếm vẫn quét mọi thị trường. Thị trường khai báo trong
+  `docs/config/markets.json` nên thêm thị trường mới không cần sửa mã — xem
+  [`HUONG_DAN_THI_TRUONG.md`](HUONG_DAN_THI_TRUONG.md).
+* **Nền theo thị trường:** mỗi thị trường có ảnh toàn màn hình nằm **sau** trang (`z-index: -1`, không nhận
+  chuột), phủ một lớp màu nền của chính giao diện, đậm hơn phía sau cột đọc tin để chữ luôn rõ ở cả chế độ
+  sáng và tối. Chuyển thị trường thì hai lớp ảnh chuyển mờ dần; điện thoại dùng ảnh nhẹ `image_mobile`; bật
+  Tiết kiệm dữ liệu thì bỏ ảnh. Thiếu ảnh thì hiện màu nền dự phòng — trang không bao giờ hỏng. Bạn tự upload
+  ảnh vào `docs/assets/backgrounds/`; hãy kiểm tra bản quyền từng ảnh và dùng trường `credit` để ghi nguồn.
 
 ### Chế độ song ngữ (`v=bi`)
 
@@ -601,8 +623,7 @@ Hướng thiết kế: **nội dung dẫn dắt, công cụ lùi lại** — m�
   (`S`/`C` bản tiếng Việt, `M`/`A` bản tiếng Anh). Nhãn **bật** khi phiên đó thật sự có tin (đọc `ed_counts`
   của `index.json`), **mờ + viền nét đứt** khi chưa có — không suy diễn dữ liệu.
 * **Hero ngày:** ngày tháng là headline (serif, 26–32 px); *Cả ngày / Sáng / Chiều* là segmented summary dạng
-  text + số tabular; bên phải là **bộ chuyển khu vực** *Tất cả / Trong nước / Quốc tế* (`?r=dom|intl`) kèm số
-  tin, đồng bộ hai chiều với bộ lọc trong popover.
+  text + số tabular (số tin theo thị trường đang chọn).
 * **News item:** dòng metadata (`chuyên mục · nguồn · giờ · phiên`, 11 px) → **headline serif 19 px / 700 /
   1.4 cho mọi tin** → summary 14 px màu dịu, trong thẻ trắng (viền 1 px, bo 8 px, đệm 20 px).
 * **Tiêu đề chuyên mục:** 25 px / 700, eyebrow in hoa, kẻ 2 px, nhãn đếm bên phải. Eyebrow của mục UAE là `UAE`.
@@ -680,8 +701,8 @@ không bao giờ gửi thư thật).
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q tests/          # 203 test: PDF, kho, quy trình, nguồn UAE, chống trùng, bộ lọc, workflow…
-node tests/frontend_test.js         # 92 test giao diện (cần Node.js >= 18)
+python -m pytest -q tests/          # 209 test: PDF, kho, quy trình, nguồn UAE, chống trùng, bộ lọc, workflow…
+node tests/frontend_test.js         # 97 test giao diện (cần Node.js >= 18)
 python -m tools.soat_du_lieu        # soát chất lượng kho thật; --nghiem-khac = chỉ báo lỗi, thoát mã 1
 python -m tools.kiem_tra_kho        # kho phải gọn (số file PDF, dung lượng, kích thước JSON ngày)
 ```
@@ -720,7 +741,8 @@ ngày cũng chạy test Python **trước** khi lấy tin, nên một file hỏn
 * `tests/test_workflows.py` — cấu trúc workflow (kiểm thử trước khi lấy tin, chỉ `workflow_dispatch`, không có `schedule`).
   Test đọc `.github/workflows/daily_news.yml` nên hai file này phải được cập nhật cùng lúc.
 * `tests/frontend_test.js` — giao diện: khối tải 3 ngôn ngữ, `pdfCho()`, nhãn theo ngôn ngữ, mặc định tiếng Anh,
-  thứ tự UAE đứng đầu, bộ lọc khu vực, `ed_counts`, nhãn S/C ↔ M/A, token.
+  chuyển thị trường (lọc tin, số đếm, liên kết, lớp nền), `ed_counts`, nhãn S/C ↔ M/A, token.
+* `tests/test_markets.py` — kiểm `docs/config/markets.json`: id duy nhất, chuyên mục có thật, cờ SVG, cấu hình nền an toàn, dung lượng ảnh khi đã upload.
 
 Kiểm thử **không** gọi Gemini, không gọi mạng, không gửi email, không tiêu tốn credit API.
 
