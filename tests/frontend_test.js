@@ -38,7 +38,7 @@ console.log("Kiểm thử giao diện (docs/index.html)");
 test("trang nạp design tokens và font tự lưu trữ", () => {
   assert.ok(/<link rel="stylesheet" href="design-tokens\.css">/.test(html), "chưa nạp design-tokens.css");
   assert.ok(!/https?:\/\/(fonts\.|cdn\.|unpkg|cdnjs)/i.test(html), "không được tải font/CSS từ CDN");
-  assert.ok(/<html lang="vi">/.test(html), "thiếu lang gốc");
+  assert.ok(/<html lang="en">/.test(html), "thiếu lang gốc (mặc định tiếng Anh)");
   assert.ok(/name="viewport"/.test(html), "thiếu viewport");
 });
 
@@ -208,7 +208,7 @@ function dungSandbox(bomBoInit = true) {
     " globalThis.itemHtml = itemHtml; globalThis.dayHead = dayHead; globalThis.sessions = sessions;" +
     " globalThis.pdfCard = pdfCard; globalThis.pdfCho = pdfCho; globalThis.dayNote = dayNote; globalThis.renderSide = renderSide;" +
     " globalThis.sessions = sessions; globalThis.dayMeta = dayMeta; globalThis.tickerMetrics = tickerMetrics; globalThis.demNguon = demNguon; globalThis.moTa = moTa; globalThis.biHtml = biHtml; globalThis.catName = catName; globalThis.fmtDate = fmtDate; globalThis.thu = thu; globalThis.secLabel = secLabel; globalThis.khuVucSection = khuVucSection; globalThis.demKhuVuc = demKhuVuc; globalThis.regionHref = regionHref; globalThis.dayHref = dayHref; globalThis.regionSwitch = regionSwitch; globalThis.getParams = getParams;" +
-    " globalThis.canhBaoCu = canhBaoCu; globalThis.NGAY_CU_SAU_GIO = NGAY_CU_SAU_GIO; globalThis.uocDong = uocDong; globalThis.khoLanhCua = khoLanhCua; globalThis.setKhoLanh = (x) => { KHO_LANH = x; };";
+    " globalThis.readLang = readLang; globalThis.loadDay = loadDay; globalThis.takeawayItems = takeawayItems; globalThis.canhBaoCu = canhBaoCu; globalThis.NGAY_CU_SAU_GIO = NGAY_CU_SAU_GIO; globalThis.uocDong = uocDong; globalThis.khoLanhCua = khoLanhCua; globalThis.setKhoLanh = (x) => { KHO_LANH = x; };";
   vm.createContext(sandbox);
   vm.runInContext(ma, sandbox);
   return sandbox;
@@ -236,6 +236,7 @@ test("cảnh báo khi kho đã lâu chưa có bản mới", () => {
   assert.strictEqual(sb.canhBaoCu({ "2026-12-08": ban }, new Date("2026-12-08T10:00:00")), "",
     "vừa cập nhật xong thì không được cảnh báo");
 
+  sb.state.lang = "vi";           // mặc định giao diện là tiếng Anh; ca này kiểm tra bản tiếng Việt
   const cu = sb.canhBaoCu({ "2026-12-08": ban }, new Date("2026-12-09T16:00:00"));
   assert.ok(cu.includes("08/12/2026"), "cảnh báo phải nêu bản mới nhất đang có");
   assert.ok(cu.includes("10:00"), "cảnh báo phải nêu giờ của bản mới nhất");
@@ -997,9 +998,11 @@ test("regionHref(): đặt hoặc xoá tham số khu vực, giữ nguyên ngày 
 test("dayHref() mang theo khu vực đang chọn", () => {
   const s2 = dungSandbox();
   s2.state.region = "dom"; s2.state.ed = ""; s2.state.sec = "";
-  assert.strictEqual(s2.dayHref("2026-12-07"), "#d=2026-12-07&r=dom");
+  assert.strictEqual(s2.dayHref("2026-12-07"), "#d=2026-12-07&r=dom&l=en");      // luôn ghi rõ ngôn ngữ (mặc định EN)
   s2.state.region = "";
-  assert.strictEqual(s2.dayHref("2026-12-07"), "#d=2026-12-07");
+  assert.strictEqual(s2.dayHref("2026-12-07"), "#d=2026-12-07&l=en");
+  s2.state.lang = "vi";
+  assert.strictEqual(s2.dayHref("2026-12-07"), "#d=2026-12-07&l=vi");
 });
 
 test("regionSwitch(): 3 tab, có số đếm, tab đang chọn được đánh dấu", () => {
@@ -1316,6 +1319,47 @@ test("sổ kho lạnh trên đĩa: ngày đã lưu trữ vẫn hiện 3 nút Lư
   const card = s.pdfCard(ngay);
   assert.ok(!/is-na/.test(card), "vẫn còn ô 'Chưa có bản PDF' cho " + ngay);
   assert.strictEqual((card.match(/is-archive/g) || []).length, 3, "phải có đủ 3 nút Lưu trữ cho " + ngay);
+});
+
+test("ngôn ngữ mặc định là tiếng Anh; chỉ chuyển sang tiếng Việt khi người dùng chọn rõ", () => {
+  const s = dungSandbox();
+  assert.strictEqual(s.state.lang, "en", "trạng thái khởi tạo phải là en");
+  assert.strictEqual(s.readLang(new URLSearchParams("")), "en", "không có tham số, không có lựa chọn đã lưu -> en");
+  assert.strictEqual(s.readLang(new URLSearchParams("l=vi")), "vi");
+  assert.strictEqual(s.readLang(new URLSearchParams("l=en")), "en");
+  assert.strictEqual(s.readLang(new URLSearchParams("l=xx")), "en", "giá trị lạ -> mặc định en");
+  s.localStorage = { getItem: (k) => (k === "lang" ? "vi" : null), setItem() {} };
+  assert.strictEqual(s.readLang(new URLSearchParams("")), "vi", "người dùng đã chọn VI trước đó thì được nhớ");
+  assert.strictEqual(s.readLang(new URLSearchParams("l=en")), "en", "tham số trên URL ưu tiên hơn lựa chọn đã lưu");
+});
+
+testAsync("mục UAE luôn đứng đầu trong ngày, các mục còn lại giữ nguyên thứ tự", async () => {
+  const s = dungSandbox();
+  const muc = (id, group) => ({ id, group, title: id, items: [{ title: id + " 1", link: "https://e.com/" + id, ed: "sang" }] });
+  s.fetchJson = async () => ({ date: "2026-12-20", editions: { sang: { generated_at: "08:00" } },
+    sections: [muc("trong-nuoc", "Trong nước"), muc("cafef", "Trong nước"), muc("uae-news", "Quốc tế"), muc("quoc-te", "Quốc tế")] });
+  const d = await s.loadDay("2026-12-20");
+  assert.deepStrictEqual(d.sections.map((x) => x.id), ["uae-news", "trong-nuoc", "cafef", "quoc-te"]);
+  assert.strictEqual(s.takeawayItems(d, 1)[0].sec.id, "uae-news", "'Tóm tắt nhanh' phải mở đầu bằng tin UAE");
+  // ngày không có mục UAE: thứ tự không đổi
+  s.fetchJson = async () => ({ date: "2026-12-19", editions: { sang: {} }, sections: [muc("cafef", "Trong nước"), muc("quoc-te", "Quốc tế")] });
+  const d2 = await s.loadDay("2026-12-19");
+  assert.deepStrictEqual(d2.sections.map((x) => x.id), ["cafef", "quoc-te"]);
+});
+
+testAsync("trang ngày: tiêu đề mục UAE hiện nhãn 'UAE' thay vì 'Quốc tế'", async () => {
+  const s = dungSandbox();
+  s.fetch = fetchThat();
+  s.state.lang = "vi";       // tiêu đề mục lấy nguyên văn từ dữ liệu để so thứ tự
+  const muc = (id, group, title) => ({ id, group, title, items: [{ title: id, link: "https://e.com/" + id, ed: "sang", time: "20/12/2026 08:00", source: "Gulf News" }] });
+  s.fetchJson = async () => ({ date: "2026-12-20", editions: { sang: { generated_at: "08:00" } },
+    sections: [muc("trong-nuoc", "Trong nước", "VN"), muc("uae-news", "Quốc tế", "UAE top stories")] });
+  s.state.days = ["2026-12-20"]; s.state.info["2026-12-20"] = { date: "2026-12-20" };
+  s.state.sec = ""; s.state.ed = ""; s.state.region = "";
+  await s.renderDay("2026-12-20");
+  const out = s.$nodes.get("main").innerHTML;
+  assert.ok(out.indexOf("UAE top stories") < out.indexOf(">VN<"), "mục UAE phải đứng trước mục trong nước");
+  assert.ok(/sec__eyebrow">UAE</.test(out), "eyebrow của mục UAE phải là 'UAE'");
 });
 
 testAsync("renderDay() ngày đã dọn PDF vẫn hiện đủ 3 nút Lưu trữ trên cột phải", async () => {
