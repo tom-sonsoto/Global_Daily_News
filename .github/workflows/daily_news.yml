@@ -5,9 +5,9 @@ on:
   # LICH DU PHONG trong repo (gio UTC = gio VN - 7): 07:50 VN -> ban sang xuat ban khoang 08:00; 16:20 VN -> ban chieu khoang 16:30.
   # Chi chay khi phien do CHUA co ban tin (job "kiem-tra-phien" o cuoi file), nen khong chay trung voi cron-job.org.
   # Luu y: GitHub co the tre lich vai phut den hon nua gio luc cao diem, nen khong dam bao dung 08:00/16:30.
-  schedule:
-    - cron: "50 0 * * *"
-    - cron: "20 9 * * *"
+  # schedule:
+  #   - cron: "50 0 * * *"
+  #   - cron: "20 9 * * *"
 
 # Chi cho phep 1 luot chay tai mot thoi diem (tranh 2 luot cung ghi vao kho luu tru)
 concurrency:
