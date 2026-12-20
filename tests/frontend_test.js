@@ -15,6 +15,12 @@ const assert = require("assert");
 
 const GOC = path.resolve(__dirname, "..");
 const DOCS = path.join(GOC, "docs");
+// Repo mới (chưa từng chạy don_kho/kho_lanh) không có docs/data/_pdf_luu_tru.json -> coi như sổ kho lạnh trống.
+function docSoKhoLanh() {
+  const f = path.join(DOCS, "data", "_pdf_luu_tru.json");
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : { da_luu_tru: {} };
+}
+
 const html = fs.readFileSync(path.join(DOCS, "index.html"), "utf8");
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
@@ -441,11 +447,20 @@ testAsync("renderSearch() chỉ trả về tin khớp từ khóa", async () => {
   const s = dungSandbox();
   s.fetch = fetchThat();
   const idx = JSON.parse(fs.readFileSync(path.join(DOCS, "data", "index.json"), "utf8"));
+  // Repo mới có thể mới chỉ có vài ngày dữ liệu, hoặc chưa ngày nào nhắc tới "lãi suất": khi đó bỏ qua
+  // (bài kiểm tra này cần dữ liệu thật có từ khóa để kiểm chứng việc tô sáng).
+  const tuNgay = idx.days[Math.min(3, idx.days.length - 1)];
+  if (!tuNgay) return;
+  const coTuKhoa = idx.days.slice(0, Math.min(4, idx.days.length)).some((d) => {
+    const f = path.join(DOCS, "data", d.date + ".json");
+    return fs.existsSync(f) && /lãi suất/i.test(fs.readFileSync(f, "utf8"));
+  });
+  if (!coTuKhoa) return;
   s.state.lang = "vi";
   s.state.days = idx.days.map((d) => d.date);
   idx.days.forEach((d) => { s.state.info[d.date] = d; });
   s.state.shown = 20;
-  await s.renderSearch(new URLSearchParams("q=lãi suất&from=" + idx.days[3].date + "&to=" + idx.days[0].date));
+  await s.renderSearch(new URLSearchParams("q=lãi suất&from=" + tuNgay.date + "&to=" + idx.days[0].date));
   const out = s.$nodes.get("main").innerHTML;
   assert.ok(/Kết quả tìm kiếm/.test(out), "thiếu tiêu đề kết quả");
   assert.ok(/<mark>/.test(out), "không tô sáng từ khóa");
@@ -1273,7 +1288,7 @@ test("index.json: ngày mới nhất có đủ vi/en/bilingual", () => {
 test("mọi tệp PDF khai báo trong index.json đều tồn tại (hoặc có trong kho lạnh)", () => {
   const idx = JSON.parse(fs.readFileSync(path.join(DOCS, "data", "index.json"), "utf8"));
   let n = 0;
-  const so = JSON.parse(fs.readFileSync(path.join(DOCS, "data", "_pdf_luu_tru.json"), "utf8"));
+  const so = docSoKhoLanh();
   // Đã chuyển sang kho lạnh (GitHub Release) thì không cần file trong docs/pdf
   const daLuuTru = new Set();
   Object.entries(so.da_luu_tru || {}).forEach(([thang, muc]) =>
@@ -1293,7 +1308,7 @@ test("mọi tệp PDF khai báo trong index.json đều tồn tại (hoặc có 
   const trongIndex = new Set();
   idx.days.forEach((ngay) => Object.values(ngay.reports || {}).forEach((theoPhien) =>
     Object.values(theoPhien).forEach((p) => trongIndex.add(p))));
-  const thua = fs.readdirSync(path.join(DOCS, "pdf")).filter((f) => f.endsWith(".pdf"))
+  const thua = (fs.existsSync(path.join(DOCS, "pdf")) ? fs.readdirSync(path.join(DOCS, "pdf")) : []).filter((f) => f.endsWith(".pdf"))
     .map((f) => "pdf/" + f).filter((p) => !trongIndex.has(p));
   assert.deepStrictEqual(thua.slice(0, 5), [], "PDF có trong thư mục nhưng index không nhắc tới");
 });
@@ -1301,7 +1316,7 @@ test("mọi tệp PDF khai báo trong index.json đều tồn tại (hoặc có 
 test("sổ kho lạnh trên đĩa: ngày đã lưu trữ vẫn hiện 3 nút Lưu trữ dù index báo reports rỗng", () => {
   // Lỗi thật 08/12: docs/data/index.json có những ngày reports: {} (đã dọn PDF) nhưng PDF
   // vẫn nằm trong kho lạnh. Nếu pdfCard() phụ thuộc reports thì web lại hiện "Not available".
-  const so = JSON.parse(fs.readFileSync(path.join(DOCS, "data", "_pdf_luu_tru.json"), "utf8"));
+  const so = docSoKhoLanh();
   const idx = JSON.parse(fs.readFileSync(path.join(DOCS, "data", "index.json"), "utf8"));
   const s = dungSandbox();
   s.setKhoLanh(so.da_luu_tru || {});
@@ -1365,7 +1380,7 @@ testAsync("trang ngày: tiêu đề mục UAE hiện nhãn 'UAE' thay vì 'Quố
 testAsync("renderDay() ngày đã dọn PDF vẫn hiện đủ 3 nút Lưu trữ trên cột phải", async () => {
   // Đúng kịch bản người dùng báo lỗi: mở trang của 04/10/2026 (PDF đã chuyển kho lạnh,
   // index.json reports: {}) — cột phải phải có 3 nút Lưu trữ, không được "Chưa có bản PDF".
-  const so = JSON.parse(fs.readFileSync(path.join(DOCS, "data", "_pdf_luu_tru.json"), "utf8"));
+  const so = docSoKhoLanh();
   const idx = JSON.parse(fs.readFileSync(path.join(DOCS, "data", "index.json"), "utf8"));
   const thang = Object.keys(so.da_luu_tru || {})[0];
   if (!thang) return;
@@ -1388,7 +1403,7 @@ testAsync("renderDay() ngày đã dọn PDF vẫn hiện đủ 3 nút Lưu trữ
 
 test("mọi ngày trong sổ kho lạnh đều có mặt trong index.json", () => {
   // Nếu index.json thiếu ngày thì web không dựng được hàng ngày đó -> không có nút Lưu trữ.
-  const so = JSON.parse(fs.readFileSync(path.join(DOCS, "data", "_pdf_luu_tru.json"), "utf8"));
+  const so = docSoKhoLanh();
   const idx = JSON.parse(fs.readFileSync(path.join(DOCS, "data", "index.json"), "utf8"));
   const co = new Set(idx.days.map((d) => d.date));
   const thieu = [];
