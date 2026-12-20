@@ -269,3 +269,15 @@ def test_kiem_tra_nguon_bao_cao_va_khong_ghi_kho():
     assert kq["robots"]["bot_cua_ban_duoc_phep_goi_endpoint"] is False       # robots.txt giả lập CẤM -> công cụ phải báo đúng
     kq2 = kn.kiem_tra_mot_nguon(s, http_get=lambda u: (403, {"e": 1}), http_text=lambda u: (404, ""))
     assert "KHÔNG ĐỌC ĐƯỢC" in kq2["ket_luan"] and "doc" not in kq2
+
+
+def test_loai_theo_chuyen_muc_cua_bao_truoc_khi_xet_noi_dung(tmp_path):
+    """Ca thật 20/12/2026: tin cricket 'Gulf Giants ... Dubai Capitals' lọt bộ lọc từ khoá vì tên đội chứa từ 'capitals'.
+    Tiêu đề không nói 'cricket', nhưng báo gán chuyên mục CRICKET -> bị loại ở tầng 0."""
+    tieu_de = "Alzarri Joseph makes history as Gulf Giants enter final after dominating Dubai Capitals"
+    b = gn_bai("c1", tieu_de, "sport/cricket/x", "Gulf Giants beat Dubai Capitals.")
+    b["story"]["sections"] = [{"name": "Cricket"}]
+    items, loai, tk = chay(tmp_path, kt=(200, {"status": "success", "data": []}), gn=(200, {"items": [b, gn_bai("g1", "UAE central bank cuts interest rates by 25 basis points", "b/x", "Rate cut.")]}))
+    assert tieu_de not in [i["title"] for i in items]
+    assert any(l["title"] == tieu_de and l["ly_do"] == "loai_muc_nguon:Cricket" for l in loai)
+    assert any("central bank" in i["title"] for i in items)
