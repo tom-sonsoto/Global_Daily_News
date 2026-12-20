@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1655,7 +1655,7 @@ const I18N = {
 const $ = function (id) { return document.getElementById(id); };
 const state = {
   days: [], info: {}, cache: {}, shown: 150,
-  sec: "", ed: "", region: "", lang: "vi",
+  sec: "", ed: "", region: "", lang: "en",     // tiếng Anh là mặc định (đổi 20/12/2026); người dùng chọn VI sẽ được nhớ trong localStorage
   view: "single",       // "single" = một ngôn ngữ · "bilingual" = VI trái / EN phải
 };
 const RE_VN = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
@@ -1810,6 +1810,10 @@ async function loadDay(date) {
       });
     });
   });
+  // UAE là thị trường ưu tiên số 1: mục "uae-news" luôn đứng đầu (sắp xếp ổn định, các mục còn lại giữ thứ tự cũ)
+  d.sections = (d.sections || []).map(function (s, i) { return { s: s, i: i }; })
+    .sort(function (a, b) { return ((b.s.id === "uae-news") - (a.s.id === "uae-news")) || (a.i - b.i); })
+    .map(function (o) { return o.s; });
   state.cache[date] = d;
   return d;
 }
@@ -1833,7 +1837,7 @@ function dayHref(d, ed) {
   const e = ed === undefined ? state.ed : ed;
   return "#d=" + d + (e ? "&e=" + e : "") + (state.sec ? "&s=" + encodeURIComponent(state.sec) : "") +
     (state.region ? "&r=" + state.region : "") +
-    (state.lang === "en" ? "&l=en" : "") + (state.view === "bilingual" ? "&v=bi" : "");
+    "&l=" + state.lang + (state.view === "bilingual" ? "&v=bi" : "");
 }
 /* Đổi khu vực, giữ nguyên ngày / phiên / bộ lọc đang có */
 function regionHref(date, region) {
@@ -1843,7 +1847,7 @@ function regionHref(date, region) {
   return "#" + p.toString();
 }
 function go(params) {
-  if (state.lang === "en") params.set("l", "en"); else params.delete("l");
+  params.set("l", state.lang);              // luôn ghi rõ ngôn ngữ để liên kết chia sẻ không đổi khi đổi mặc định
   if (state.view === "bilingual") params.set("v", "bi"); else params.delete("v");
   const before = location.hash.replace(/^#/, ""), after = params.toString();
   if (before === after) route(); else location.hash = after;
@@ -1851,7 +1855,7 @@ function go(params) {
 function readLang(p) {
   let l = p.get("l");
   if (l !== "vi" && l !== "en") { try { l = localStorage.getItem("lang"); } catch (e) { l = null; } }
-  return l === "en" ? "en" : "vi";
+  return l === "vi" ? "vi" : "en";          // mặc định tiếng Anh
 }
 function saveLang(l) { try { localStorage.setItem("lang", l); } catch (e) { /* trình duyệt chặn lưu trữ */ } }
 
@@ -2570,7 +2574,7 @@ async function renderDay(date, keepScroll) {
   secs.forEach(function (s) {
     html += '<section class="sec">' +
       '<div class="sec__head"><div>' +
-        '<span class="sec__eyebrow">' + esc(groupName(s.group || "")) + "</span>" +
+        '<span class="sec__eyebrow">' + esc(s.id === "uae-news" ? "UAE" : groupName(s.group || "")) + "</span>" +
         '<h2 class="sec__title">' + esc(secTitle(s)) + "</h2></div>" +
       '<span class="sec__count num">' + esc(t("count_items", s.items.length)) + "</span></div>" +
       s.items.map(function (it, i) { return moTa(it, null, { lead: i === 0 && s.items.length > 2 }); }).join("") +
