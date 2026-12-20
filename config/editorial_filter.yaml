@@ -44,7 +44,9 @@ drop_groups:
     en: ["celebrity", "actor", "actress", "singer", "rapper", "royal family", "wedding", "divorce", "premiere", "fashion", "recipe"]
   the_thao:
     vi: ["bóng đá", "cầu thủ", "thể thao", "olympic", "sea games"]
-    en: ["football", "soccer", "nba", "nfl", "olympics", "tournament"]
+    en: ["football", "soccer", "nba", "nfl", "olympics", "tournament",
+         # Bổ sung 20/12/2026: tin cricket (ILT20...) lọt qua nguồn UAE vì tên đội chứa từ "capitals"
+         "cricket", "ilt20", "t20", "wickets", "rugby", "tennis", "golf", "formula 1", "grand prix", "premier league", "champions league"]
   toi_pham_tai_nan:
     vi: ["án mạng", "giết người", "sát hại", "hiếp dâm", "bắt cóc", "ma túy", "mại dâm", "hầu tòa", "phiên tòa", "tử vong", "thiệt mạng", "tai nạn giao thông"]
     en: ["shooter", "shooting", "mass shooting", "murder", "homicide", "killed", "kills", "dies after", "died after", "funeral", "vigil",
