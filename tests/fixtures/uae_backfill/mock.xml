@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>UAE backfill MOCK — không phải tin thật</title>
+    <description>Dữ liệu giả lập chỉ để kiểm thử offline.</description>
+    <item>
+      <title>UAE economy grows (MOCK)</title>
+      <link>https://news.google.com/rss/articles/mock-current</link>
+      <pubDate>Mon, 21 Dec 2026 03:00:00 GMT</pubDate>
+      <source url="https://example.com">Mock UAE Publisher</source>
+      <description>Mock metadata for offline workflow testing.</description>
+    </item>
+    <item>
+      <title>UAE markets open in Vietnam timezone (MOCK)</title>
+      <link>https://news.google.com/rss/articles/mock-boundary</link>
+      <pubDate>Sun, 20 Dec 2026 17:30:00 GMT</pubDate>
+      <source url="https://example.com">Mock UAE Publisher</source>
+      <description>20 Dec 17:30 UTC is 21 Dec 00:30 in Vietnam.</description>
+    </item>
+    <item>
+      <title>UAE backfill starts (MOCK)</title>
+      <link>https://news.google.com/rss/articles/mock-start</link>
+      <pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate>
+      <source url="https://example.com">Mock UAE Publisher</source>
+      <description>Mock metadata for the first requested backfill day.</description>
+    </item>
+    <item>
+      <title>UAE backfill ends (MOCK)</title>
+      <link>https://news.google.com/rss/articles/mock-end</link>
+      <pubDate>Sun, 20 Dec 2026 10:00:00 GMT</pubDate>
+      <source url="https://example.com">Mock UAE Publisher</source>
+      <description>Mock metadata for the last requested backfill day.</description>
+    </item>
+    <item>
+      <title>Outside requested range (MOCK)</title>
+      <link>https://news.google.com/rss/articles/mock-outside</link>
+      <pubDate>Sun, 30 Nov 2026 10:00:00 GMT</pubDate>
+      <source url="https://example.com">Mock UAE Publisher</source>
+      <description>This item must be excluded.</description>
+    </item>
+    <item>
+      <title>UAE economy grows (MOCK)</title>
+      <link>https://news.google.com/rss/articles/mock-current</link>
+      <pubDate>Mon, 21 Dec 2026 03:00:00 GMT</pubDate>
+      <source url="https://example.com">Mock UAE Publisher</source>
+      <description>Duplicate link to verify offline deduplication.</description>
+    </item>
+  </channel>
+</rss>

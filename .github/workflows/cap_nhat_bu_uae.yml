@@ -1,0 +1,62 @@
+name: Kiem tra bu UAE offline (mock)
+
+# Workflow này CHỈ chạy reader/URL builder/mock tests cho các ngày được chọn.
+# Nó không gọi nguồn thật, không gọi AI, không ghi JSON/PDF và không deploy.
+# `uae_google_news` vẫn disabled cho đến khi quyền sử dụng feed được xác nhận.
+on:
+  workflow_dispatch:
+    inputs:
+      ngay_cap_nhat:
+        description: "Ngày cần mô phỏng cập nhật (YYYY-MM-DD)"
+        required: true
+        default: "2026-12-21"
+      tu_ngay:
+        description: "Ngày bắt đầu mô phỏng bù lịch sử (YYYY-MM-DD)"
+        required: false
+        default: "2026-12-01"
+      den_ngay:
+        description: "Ngày kết thúc mô phỏng bù lịch sử (YYYY-MM-DD)"
+        required: false
+        default: "2026-12-20"
+      mock_dir:
+        description: "Thư mục RSS/XML mock local"
+        required: false
+        default: "tests/fixtures/uae_backfill"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-mock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Cai dat Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cai dat thu vien Python
+        run: pip install -r requirements-dev.txt
+
+      - name: Chay test mock va reader offline
+        run: python -m pytest -q tests/test_backfill_uae_news.py tests/test_uae_sources.py
+
+      - name: Chay bao cao mock theo ngay yeu cau
+        env:
+          NGAY_CAP_NHAT: ${{ inputs.ngay_cap_nhat }}
+          TU_NGAY: ${{ inputs.tu_ngay }}
+          DEN_NGAY: ${{ inputs.den_ngay }}
+          MOCK_DIR: ${{ inputs.mock_dir }}
+        run: |
+          python -u tools/backfill_uae_news.py \
+            --ngay-cap-nhat "$NGAY_CAP_NHAT" \
+            --tu-ngay "$TU_NGAY" \
+            --den-ngay "$DEN_NGAY" \
+            --mock-dir "$MOCK_DIR"
+
+      - name: Xac nhan khong doi dữ lieu va cau hinh nguon
+        run: git diff --exit-code -- docs config/news_sources.yaml
