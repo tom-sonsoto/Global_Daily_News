@@ -121,13 +121,15 @@ jobs:
             --so-trang-toi-da "$SO_TRANG_TOI_DA"
           )
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
-          python -u tools/backfill_uae_live.py "${args[@]}"
-      - name: Luu artifact du phong
-        if: inputs.dry_run == false
+          set -o pipefail
+          python -u tools/backfill_uae_live.py "${args[@]}" 2>&1 | tee uae_backfill_report.log
+      - name: Luu artifact va bao cao
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: uae-backup-${{ github.run_id }}
           path: |
+            uae_backfill_report.log
             docs/data/
             docs/pdf/
           if-no-files-found: warn
