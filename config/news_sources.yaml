@@ -105,8 +105,86 @@ sources:
      api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
   - {source_id: uae_dfm, source_name: Dubai Financial Market (DFM), country: UAE, market: UAE, language: en, source_type: website,
      api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
-  - {source_id: uae_wam, source_name: Emirates News Agency (WAM), country: UAE, market: UAE, language: en, source_type: api,
-     api_endpoint: "", api_key_env: UAE_NEWS_API_KEY, enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
+  # ---- WAM (Emirates News Agency): hai API JSON công khai do người dùng cung cấp ngày 21/12/2026 (từ ảnh chụp). ----
+  # KHÔNG có tài liệu API chính thức; điều khoản sử dụng của WAM CHƯA kiểm tra. Chỉ lưu siêu dữ liệu + link gốc.
+  # Tắt khẩn cấp: NEWS_SOURCES_DISABLED=uae_wam_latest,uae_wam_emirates
+  # filter_policy: keep_only = chỉ giữ tin có tín hiệu đầu tư (đúng đối tượng nhà đầu tư). WAM đăng nhiều tin nghi lễ/từ thiện/
+  # ngoại giao; muốn nhiều tin hơn có thể đổi sang keep_and_review (giữ cả tin "chưa chắc" -> sẽ có thêm tin nhiễu).
+  - source_id: uae_wam_latest
+    source_name: WAM
+    country: UAE
+    market: UAE
+    language: en
+    source_type: api
+    api_endpoint: "https://www.wam.ae/api/app/views/GetViewByUrl?url=en/list/latest-news"
+    api_key_env: ""
+    enabled: true
+    priority: 1
+    polling_interval: "2/day"
+    rate_limit: "1 yêu cầu/lần chạy"
+    reliability_score: null
+    attribution_url: "https://www.wam.ae"
+    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
+    note: >-
+      CẤU TRÚC CHỈ THẤY QUA ẢNH CHỤP (sandbox không truy cập được wam.ae): sections[].articlesResult.items[]{id, title,
+      subTitle, articleDate, badge, shortCode, urlSlug}. Link bài = https://www.wam.ae/en/article/ + urlSlug là SUY RA, chưa mở
+      thử. subTitle là đoạn trích bị WAM cắt (~200 ký tự). Mỗi lần chỉ có 20 bài (pageSize=20); chưa biết tham số phân trang
+      nên không phân trang. ĐIỀU KHOẢN/robots.txt: CHƯA XÁC MINH.
+  - source_id: uae_wam_emirates
+    source_name: WAM
+    country: UAE
+    market: UAE
+    language: en
+    source_type: api
+    api_endpoint: "https://www.wam.ae/api/app/views/GetViewByUrl?url=en/category/emirates-news"
+    api_key_env: ""
+    enabled: true
+    priority: 1
+    polling_interval: "2/day"
+    rate_limit: "1 yêu cầu/lần chạy"
+    reliability_score: null
+    attribution_url: "https://www.wam.ae"
+    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
+    note: >-
+      Cùng cấu trúc với uae_wam_latest (trong ảnh pageSize=5, tức chỉ 5 bài mỗi lần). Bài trùng giữa hai danh sách WAM được
+      khử trùng theo mã (shortCode) trước khi lưu. ĐIỀU KHOẢN/robots.txt: CHƯA XÁC MINH.
+  # ---- Emirates247: hai API JSON công khai do người dùng cung cấp ngày 21/12/2026 (từ ảnh chụp). ----
+  # KHÔNG có tài liệu API chính thức; điều khoản sử dụng CHƯA kiểm tra. Hai feed không có đoạn mô tả bài -> chỉ có tiêu đề.
+  # Tắt khẩn cấp: NEWS_SOURCES_DISABLED=uae_emirates247_trending,uae_emirates247_featured
+  - source_id: uae_emirates247_trending
+    source_name: Emirates247
+    country: UAE
+    market: UAE
+    language: en
+    source_type: api
+    api_endpoint: "https://www.emirates247.com/api/trending"
+    api_key_env: ""
+    enabled: true
+    priority: 1
+    polling_interval: "2/day"
+    rate_limit: "1 yêu cầu/lần chạy"
+    reliability_score: null
+    attribution_url: "https://www.emirates247.com"
+    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
+    note: >-
+      Cấu trúc chỉ thấy qua ảnh chụp: posts[]{title, url, image, section, author, pubDate}. pubDate KHÔNG có múi giờ -> coi là giờ UAE (UTC+4), GIẢ ĐỊNH chưa kiểm chứng. Không có mô tả bài. Điều khoản/robots.txt: CHƯA XÁC MINH.
+  - source_id: uae_emirates247_featured
+    source_name: Emirates247
+    country: UAE
+    market: UAE
+    language: en
+    source_type: api
+    api_endpoint: "https://www.emirates247.com/api/featured-articles"
+    api_key_env: ""
+    enabled: true
+    priority: 1
+    polling_interval: "2/day"
+    rate_limit: "1 yêu cầu/lần chạy"
+    reliability_score: null
+    attribution_url: "https://www.emirates247.com"
+    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
+    note: >-
+      Cấu trúc chỉ thấy qua ảnh chụp: articles[]{id, title, permalinkPath, sectionName, subSectionName, publishTime(+04:00), isBreakingNews...}. Link = https://www.emirates247.com/ + permalinkPath là SUY RA (cùng dạng url của feed trending), chưa mở thử. Không có mô tả bài. Điều khoản/robots.txt: CHƯA XÁC MINH.
   - {source_id: uae_dubai_media_office, source_name: Dubai Media Office, country: UAE, market: UAE, language: en, source_type: website,
      api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
   - {source_id: uae_abu_dhabi_media_office, source_name: Abu Dhabi Media Office, country: UAE, market: UAE, language: en, source_type: website,
