@@ -298,6 +298,39 @@ def khu_trung_tin(xem_truoc=False, thu_muc_data=DATA_DIR, ca_muc=False):
     return tong_bo, ngay_sua
 
 
+def loai_tin_rac(xem_truoc=False, thu_muc_data=DATA_DIR):
+    """Xoá khỏi kho các tin có tiêu đề là mẫu giữ chỗ của nguồn (vd. "META_TITLE_QUOTE" của Yahoo Finance).
+
+    Chỉ xoá tin khớp CHÍNH XÁC mẫu `archive.la_tin_rac` (một từ HOA_NỐI_GẠCH_DƯỚI); không đụng tin thật.
+    Mục nào hết tin sau khi xoá thì bỏ luôn mục đó. Trả về (số tin xoá, danh sách ngày có sửa).
+    """
+    from archive import la_tin_rac
+
+    tong_bo = 0
+    ngay_sua = []
+    for p in sorted(glob.glob(os.path.join(thu_muc_data, "20*.json"))):
+        goi = _doc_json(p)
+        thay_doi = False
+        for muc in goi.get("sections", []):
+            giu = []
+            for it in muc.get("items", []):
+                if la_tin_rac(it):
+                    tong_bo += 1
+                    thay_doi = True
+                    print(f"  {os.path.basename(p)[:-5]} · {muc.get('id')}: bỏ tin rác "
+                          f"{(it.get('title') or '')!r} ({it.get('source', '?')})")
+                else:
+                    giu.append(it)
+            muc["items"] = giu
+        if thay_doi:
+            goi["sections"] = [m for m in goi.get("sections", []) if m.get("items")]
+            ngay_sua.append(os.path.basename(p)[:-5])
+            if not xem_truoc:
+                _ghi_json(p, goi)
+    print(("[xem trước] sẽ bỏ " if xem_truoc else "Đã bỏ ") + f"{tong_bo} tin rác trong {len(ngay_sua)} ngày.")
+    return tong_bo, ngay_sua
+
+
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
@@ -308,6 +341,8 @@ def main(argv=None):
     ap.add_argument("--khu-trung-tin", action="store_true", help="gộp tin trùng nội dung trong mục")
     ap.add_argument("--ca-muc", action="store_true",
                     help="gộp cả tin trùng GIỮA các mục (CafeF vs CafeBiz) — mặc định tắt")
+    ap.add_argument("--loai-tin-rac", action="store_true",
+                    help="xoá tin có tiêu đề là mẫu giữ chỗ của nguồn (vd. META_TITLE_QUOTE)")
     ap.add_argument("--xem-truoc", action="store_true", help="chỉ in ra, không ghi gì")
     ap.add_argument("--danh-dau-se-don", action="store_true",
                     help="ghi sổ những file PDF sắp bị dọn (để lưu trữ trước khi xoá)")
@@ -317,10 +352,12 @@ def main(argv=None):
         danh_dau_se_don(args.giu_ngay)
         return 0
 
-    if not (args.don_pdf or args.khu_trung_tin):
+    if not (args.don_pdf or args.khu_trung_tin or args.loai_tin_rac):
         ap.print_help()
         return 0
 
+    if args.loai_tin_rac:
+        loai_tin_rac(args.xem_truoc)
     if args.khu_trung_tin:
         khu_trung_tin(args.xem_truoc, ca_muc=args.ca_muc)
     if args.don_pdf:
