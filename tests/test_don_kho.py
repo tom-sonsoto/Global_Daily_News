@@ -203,3 +203,52 @@ def test_gop_tin_trung_khong_lam_hong_khi_danh_sach_ngan():
     assert archive.gop_tin_trung([]) == []
     mot = [_tin()]
     assert archive.gop_tin_trung(mot) is mot
+
+
+# --------------------------- tin rác (tiêu đề là mẫu giữ chỗ của nguồn) ---------------------------
+@pytest.mark.parametrize("tieu_de", ["META_TITLE_QUOTE", " META_TITLE_QUOTE ", "PAGE_TITLE_2", "A_B"])
+def test_la_tin_rac_nhan_ra_mau_giu_cho(tieu_de):
+    assert archive.la_tin_rac({"title": tieu_de})
+
+
+@pytest.mark.parametrize("tieu_de", [
+    "VN30", "FPT", "S&P 500 hits record", "META_TITLE_QUOTE is a placeholder", "Meta_title_quote",
+    "Ngân hàng Nhà nước giữ nguyên lãi suất", "", None, "_LEADING", "TRAILING_",
+])
+def test_la_tin_rac_khong_nhan_nham_tin_that(tieu_de):
+    assert not archive.la_tin_rac({"title": tieu_de})
+
+
+def test_gop_ban_tin_khong_dang_tin_rac_va_tu_don_tin_rac_cu():
+    rac = _tin(title="META_TITLE_QUOTE", source="Yahoo Finance", link="https://finance.yahoo.com/q")
+    cu = {"date": "2026-12-08", "generated_at": "08:00", "editions": {"sang": {"generated_at": "08:00"}},
+          "sections": [{"id": "quoc-te", "group": "Quốc tế", "title": "Quốc tế", "items": [dict(rac, ed="sang")]}]}
+    goi = archive.gop_ban_tin(cu, {"quoc-te": [rac, _tin(link="https://x.com/ok")]}, "chieu", "17:00", "2026-12-08")
+    tieu_de = [it["title"] for m in goi["sections"] for it in m["items"]]
+    assert "META_TITLE_QUOTE" not in tieu_de
+    assert len(tieu_de) == 1, "tin thật vẫn được giữ"
+
+
+def test_loai_tin_rac_xoa_dung_tin_rac_va_giu_tin_that(tmp_path):
+    p = _ngay(tmp_path, "2026-12-20", {
+        "quoc-te": [_tin(title="META_TITLE_QUOTE", source="Yahoo Finance", link="https://y/1"), _tin()],
+        "mediastack": [_tin(title="NOTHING_HERE", link="https://y/2")],     # mục chỉ có tin rác -> bỏ mục
+    })
+    bo, ngay = don_kho.loai_tin_rac(thu_muc_data=str(tmp_path))
+    assert bo == 2 and ngay == ["2026-12-20"]
+    goi = json.loads(p.read_text(encoding="utf-8"))
+    assert [m["id"] for m in goi["sections"]] == ["quoc-te"]
+    assert [it["title"] for it in goi["sections"][0]["items"]] == [_tin()["title"]]
+
+
+def test_loai_tin_rac_xem_truoc_khong_ghi_gi(tmp_path):
+    p = _ngay(tmp_path, "2026-12-20", {"quoc-te": [_tin(title="META_TITLE_QUOTE")]})
+    truoc = p.read_text(encoding="utf-8")
+    bo, _ = don_kho.loai_tin_rac(xem_truoc=True, thu_muc_data=str(tmp_path))
+    assert bo == 1 and p.read_text(encoding="utf-8") == truoc
+
+
+def test_workflow_don_kho_co_buoc_loai_tin_rac():
+    yml = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            ".github", "workflows", "don_kho.yml"), encoding="utf-8").read()
+    assert "tools.don_kho --loai-tin-rac" in yml
