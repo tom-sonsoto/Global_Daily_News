@@ -179,14 +179,14 @@ def main(argv=None) -> int:
     loi = [p for p in phat_hien if p["muc"] == LOI]
     canh_bao = [p for p in phat_hien if p["muc"] == CANH_BAO]
 
+    # Luôn in chi tiết LỖI (kể cả khi --nghiem-khac) để log CI cho biết tin nào, ngày nào bị lỗi.
+    for p in loi:
+        print(f"✗ [{p['ma']}] {p['tin']} — {p['chi_tiet']}")
     if not args.nghiem_khac:
-        for p in loi:
-            print(f"✗ [{p['ma']}] {p['tin']} — {p['chi_tiet']}")
-        if not args.nghiem_khac:
-            for p in canh_bao[:50]:
-                print(f"! [{p['ma']}] {p['tin']} — {p['chi_tiet']}")
-            if len(canh_bao) > 50:
-                print(f"! … và {len(canh_bao) - 50} cảnh báo khác")
+        for p in canh_bao[:50]:
+            print(f"! [{p['ma']}] {p['tin']} — {p['chi_tiet']}")
+        if len(canh_bao) > 50:
+            print(f"! … và {len(canh_bao) - 50} cảnh báo khác")
 
     print(f"\nSoát kho: {len(loi)} lỗi, {len(canh_bao)} cảnh báo.")
     return 1 if loi else 0
