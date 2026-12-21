@@ -242,7 +242,165 @@ class KhaleejTimesAdapter(Adapter):
         return tin, bo
 
 
-ADAPTERS: Dict[str, type] = {GulfNewsAdapter.source_id: GulfNewsAdapter, KhaleejTimesAdapter.source_id: KhaleejTimesAdapter}
+_RE_DAU_CHAM_DINH_LIEN = re.compile(r"(?<=[a-z0-9\)\"'])\.(?=[A-Z])")
+
+
+def cat_mo_ta_bi_cat(s: Any) -> str:
+    """Mô tả WAM bị nguồn cắt giữa chừng và kết thúc bằng '...' (vd. '...highlighted the importan...').
+
+    Bỏ '...' và từ cuối (nhiều khả năng đã đứt giữa chữ), thêm '…' để người đọc biết là đoạn trích. Cũng tách chỗ
+    dính liền kiểu 'families.Sheikh' (nguồn nối các đoạn mà không có khoảng trắng) để câu đọc được.
+    """
+    t = lam_sach_van_ban(s, 10_000)
+    t = _RE_DAU_CHAM_DINH_LIEN.sub(". ", t)
+    if t.endswith(("...", "…")):
+        t = t.rstrip(".…").rstrip()
+        t = t.rsplit(" ", 1)[0].rstrip(" ,;:-") if " " in t else t
+        t += "…"
+    return lam_sach_van_ban(t)
+
+
+class WamAdapter(Adapter):
+    """Emirates News Agency (WAM) — API JSON mà chính website wam.ae dùng:
+        https://www.wam.ae/api/app/views/GetViewByUrl?url=en/list/latest-news
+        https://www.wam.ae/api/app/views/GetViewByUrl?url=en/category/emirates-news
+
+    Cấu trúc CHỈ thấy qua ảnh chụp màn hình người dùng gửi (chưa gọi được từ sandbox): {url, templatekey, language,
+    sections:[{articlesResult:{paging{pageNumber,pageSize,hasNext}, items:[{id, title, subTitle, slug, articleDate
+    (ISO có múi giờ +04:00), badge{text}|null, shortCode, urlSlug, media{...}, viewCount}]}}]}.
+    Ảnh KHÔNG có trường url của bài: link = https://www.wam.ae/en/article/ + urlSlug là SUY RA theo dạng 'shortCode-slug'
+    (chưa mở thử) — `python -m tools.kiem_tra_nguon --mo-link` kiểm tra bước này.
+    `subTitle` là đoạn trích đã bị WAM cắt (~200 ký tự, kết thúc '...'), không phải toàn văn.
+    `id` trong ảnh trông không đổi theo bài (số kiểu epoch 2021 trong khi articleDate là 2026), nên mã tin dùng
+    `shortCode` (có trong urlSlug) và chỉ dùng `id` khi thiếu shortCode.
+    """
+    source_id = ""
+    source_name = "WAM"
+    base_url = "https://www.wam.ae"
+    hosts = ("wam.ae",)
+    nhan_mac_dinh = ""
+
+    def phan_tich(self, raw: Any) -> Tuple[List[TinTho], int]:
+        if not isinstance(raw, dict):
+            raise NguonLoi("cau_truc", "phản hồi không phải đối tượng JSON")
+        cac_phan = raw.get("sections")
+        if not isinstance(cac_phan, list):
+            raise NguonLoi("cau_truc", "không tìm thấy mảng 'sections'")
+        tin: List[TinTho] = []
+        bo = 0
+        co_mang_items = False
+        for ph in cac_phan:
+            kq = ph.get("articlesResult") if isinstance(ph, dict) else None
+            ds = kq.get("items") if isinstance(kq, dict) else None
+            if not isinstance(ds, list):
+                continue
+            co_mang_items = True
+            for b in ds:
+                if not isinstance(b, dict):
+                    bo += 1
+                    continue
+                tieu_de = lam_sach_van_ban(_lay(b, "title", "headline"), 300)
+                ma_ngan = str(_lay(b, "shortCode") or "").strip()
+                url_slug = str(_lay(b, "urlSlug") or "").strip()
+                if not url_slug and ma_ngan and _lay(b, "slug"):
+                    url_slug = f"{ma_ngan}-{_lay(b, 'slug')}"
+                link, suy_ra = self._dung_link(_lay(b, "url", "link"), f"en/article/{url_slug}" if url_slug else "")
+                if not tieu_de or not link:
+                    bo += 1
+                    continue
+                iso = doi_thoi_gian(_lay(b, "articleDate", "publishedDate"))
+                ma = ma_ngan or _lay(b, "id") or link
+                badge = b.get("badge") if isinstance(b.get("badge"), dict) else {}
+                nhan = str(_lay(badge, "text", "code") or self.nhan_mac_dinh or "")
+                tin.append(TinTho(self.source_id, self.source_name, f"wam:{ma}", tieu_de, link,
+                                  cat_mo_ta_bi_cat(_lay(b, "subTitle", "summary")), "", iso, "published",
+                                  [nhan] if nhan else [], suy_ra))
+        if not co_mang_items:
+            raise NguonLoi("cau_truc", "không tìm thấy 'sections[].articlesResult.items'")
+        return tin, bo
+
+
+class WamLatestAdapter(WamAdapter):
+    source_id = "uae_wam_latest"
+    nhan_mac_dinh = "Latest news"
+
+
+class WamEmiratesAdapter(WamAdapter):
+    source_id = "uae_wam_emirates"
+    nhan_mac_dinh = "Emirates news"
+
+
+_RE_MA_CUOI_URL = re.compile(r"/(\d{3,})/?(?:[?#].*)?$")
+MUI_GIO_UAE = "+04:00"        # UAE không dùng giờ mùa hè -> cố định UTC+4
+
+
+class Emirates247Adapter(Adapter):
+    """Emirates247 (emirates247.com) — hai API JSON mà chính website dùng:
+        https://www.emirates247.com/api/trending           -> {"posts": [{title, url, image, section, author, pubDate}]}
+        https://www.emirates247.com/api/featured-articles  -> {"articles": [{id, title, image, permalinkPath, sectionId,
+                                                               sectionName, subSectionName, publishTime, isBreakingNews, ...}]}
+    Cấu trúc CHỈ thấy qua ảnh chụp màn hình người dùng gửi (chưa gọi được từ sandbox). Hai điểm cần biết:
+      * Cả hai feed KHÔNG có đoạn mô tả -> `summary` rỗng; tóm tắt tiếng Việt chỉ dựa vào tiêu đề (prompt xử lý trường hợp này).
+      * `pubDate` của feed trending KHÔNG kèm múi giờ (vd. "2026-12-20T08:31:00"): coi là giờ UAE (UTC+4) — GIẢ ĐỊNH chưa kiểm chứng.
+        `publishTime` của feed featured có "+04:00" nên đáng tin hơn.
+    Link: feed trending có `url` đầy đủ; feed featured chỉ có `permalinkPath` -> ghép https://www.emirates247.com/ + path
+    (SUY RA, cùng dạng với url của feed trending). Mã tin = số cuối đường dẫn (vd. .../9007) để khử trùng chéo hai feed.
+    """
+    source_id = ""
+    source_name = "Emirates247"
+    base_url = "https://www.emirates247.com"
+    hosts = ("emirates247.com",)
+    khoa_danh_sach = ("posts", "articles", "data", "items")
+
+    @staticmethod
+    def _doi_gio(v: Any) -> str:
+        t = str(v or "").strip()
+        if not t:
+            return ""
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?", t):      # không có múi giờ -> giờ UAE
+            t = t.replace(" ", "T") + MUI_GIO_UAE
+        return doi_thoi_gian(t)
+
+    def phan_tich(self, raw: Any) -> Tuple[List[TinTho], int]:
+        if not isinstance(raw, dict):
+            raise NguonLoi("cau_truc", "phản hồi không phải đối tượng JSON")
+        ds = next((raw[k] for k in self.khoa_danh_sach if isinstance(raw.get(k), list)), None)
+        if ds is None:
+            raise NguonLoi("cau_truc", "không tìm thấy mảng 'posts'/'articles'")
+        tin: List[TinTho] = []
+        bo = 0
+        for b in ds:
+            if not isinstance(b, dict):
+                bo += 1
+                continue
+            tieu_de = lam_sach_van_ban(_lay(b, "title", "headline"), 300)
+            url_nguon = _lay(b, "url", "link")
+            duong = str(_lay(b, "permalinkPath", "path", "slug") or "").strip()
+            link, suy_ra = self._dung_link(url_nguon, duong)
+            if not tieu_de or not link:
+                bo += 1
+                continue
+            m = _RE_MA_CUOI_URL.search(link)
+            ma = m.group(1) if m else (_lay(b, "id") or link)
+            iso = self._doi_gio(_lay(b, "publishTime", "pubDate", "publishedAt"))
+            muc = [str(x) for x in (_lay(b, "sectionName", "section"), _lay(b, "subSectionName")) if x]
+            tin.append(TinTho(self.source_id, self.source_name, f"e247:{ma}", tieu_de, link, "",
+                              lam_sach_van_ban(_lay(b, "author"), 120), iso, "published", muc, suy_ra))
+        return tin, bo
+
+
+class Emirates247TrendingAdapter(Emirates247Adapter):
+    source_id = "uae_emirates247_trending"
+
+
+class Emirates247FeaturedAdapter(Emirates247Adapter):
+    source_id = "uae_emirates247_featured"
+
+
+ADAPTERS: Dict[str, type] = {GulfNewsAdapter.source_id: GulfNewsAdapter, KhaleejTimesAdapter.source_id: KhaleejTimesAdapter,
+                             WamLatestAdapter.source_id: WamLatestAdapter, WamEmiratesAdapter.source_id: WamEmiratesAdapter,
+                             Emirates247TrendingAdapter.source_id: Emirates247TrendingAdapter,
+                             Emirates247FeaturedAdapter.source_id: Emirates247FeaturedAdapter}
 
 
 # ----------------------------------------------------------------------
