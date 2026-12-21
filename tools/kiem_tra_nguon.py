@@ -36,6 +36,13 @@ def kiem_tra_mot_nguon(s: sr.Source, http_get: Optional[us.HttpGet] = None,
     http_get = http_get or us.http_get_json
     http_text = http_text or _http_text
     kq: Dict[str, Any] = {"source_id": s.source_id, "endpoint": s.api_endpoint}
+    if not sr.duoc_phep_thu_thap(s):
+        kq["ket_luan"] = f"NGUỒN {s.trang_thai()}: không gọi mạng khi kiểm tra."
+        return kq
+    if s.source_type == "google_news":
+        # Adapter offline chỉ dành cho test mock tới khi quyền sử dụng feed được xác nhận.
+        kq["ket_luan"] = "CHƯA CHẠY LIVE: Google News RSS còn disabled/chưa xác nhận quyền sử dụng."
+        return kq
     ad = us.ADAPTERS[s.source_id](s.api_endpoint)
     try:
         ma, raw = http_get(s.api_endpoint)
@@ -86,7 +93,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--mo-link", action="store_true", help="mở thử 3 link bài đầu của mỗi nguồn (3 yêu cầu thêm)")
     ap.add_argument("--json", action="store_true", help="in kết quả dạng JSON")
     a = ap.parse_args(argv)
-    ket_qua = [kiem_tra_mot_nguon(s, mo_link=a.mo_link) for s in sr.tai_nguon() if s.source_id in us.ADAPTERS]
+    ket_qua = [kiem_tra_mot_nguon(s, mo_link=a.mo_link) for s in sr.tai_nguon()
+               if s.source_id in us.ADAPTERS and sr.duoc_phep_thu_thap(s)]
     if a.json:
         print(json.dumps(ket_qua, ensure_ascii=False, indent=2))
     else:

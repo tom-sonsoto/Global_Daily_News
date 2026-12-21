@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-NGUỒN TIN UAE QUA API CÔNG KHAI CỦA BÁO: Gulf News, Khaleej Times
-=================================================================
-Hai endpoint dưới đây là API JSON mà chính website của hai báo dùng, người dùng cung cấp. Chúng KHÔNG có tài liệu
+NGUỒN TIN UAE QUA API CÔNG KHAI CỦA BÁO VÀ ADAPTER RSS OFFLINE
+===============================================================
+Các adapter JSON dưới đây dùng endpoint mà chính website của hai báo dùng, người dùng cung cấp. Chúng KHÔNG có tài liệu
 công khai: cấu trúc có thể đổi mà không báo trước. Vì vậy:
 
   * Mọi trường được đọc "phòng thủ" (thử nhiều tên trường, bỏ qua bài thiếu tiêu đề/link, đếm số bài bỏ qua).
@@ -14,19 +14,27 @@ BẢN QUYỀN: chỉ lưu SIÊU DỮ LIỆU — tiêu đề, đoạn mô tả ng
 tên báo và LINK VỀ BÀI GỐC. Không lưu, không hiển thị toàn văn. Tóm tắt tiếng Việt là bản tóm tắt AI từ chính
 đoạn mô tả đó, luôn kèm tên báo và link gốc. Xem ghi chú `terms_status` của từng nguồn trong news_sources.yaml.
 
+`GoogleNewsRssAdapter` là phần ADDITIVE OFFLINE cho Google News RSS: URL builder, đọc XML đã tải và test mock.
+Nguồn `uae_google_news` vẫn DISABLED vì điều khoản feed chưa được xác nhận; adapter không resolve link chuyển tiếp
+và chỉ giữ mô tả ngắn khi description không phải related-links của Google. Với nguồn này, `link` là redirect của
+Google kèm tên nhà xuất bản, không được trình bày như URL bài gốc đã xác minh.
+
 Luồng xử lý một lần chạy (`thu_thap`):
   tải -> đọc -> bỏ bài quá cũ -> khử trùng trong lần thu thập -> đối chiếu kho 14 ngày -> lọc theo tín hiệu
   đầu tư (bộ lọc Phase 2) -> trả về tin giữ lại + sổ tin bị loại (có lý do).
 """
 from __future__ import annotations
 
+import hashlib
 import html
+import io
 import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 import dedup
@@ -40,7 +48,7 @@ TIMEOUT_GIAY = 20
 
 
 class NguonLoi(Exception):
-    """Lỗi khi gọi/đọc một nguồn. `loai`: mang | http | json | cau_truc."""
+    """Lỗi khi gọi/đọc một nguồn. `loai`: mang | http | json | rss | cau_truc."""
 
     def __init__(self, loai: str, thong_diep: str):
         super().__init__(f"[{loai}] {thong_diep}")
@@ -94,6 +102,40 @@ def doi_thoi_gian(v: Any) -> str:
         return t.astimezone(timezone.utc).isoformat(timespec="seconds")
     except (ValueError, OverflowError, OSError):
         return ""
+
+
+def _doi_gio_rss_chuoi(v: Any) -> str:
+    """Đọc pubDate RFC 2822 của RSS (vd. 'Sat, 19 Dec 2026 06:00:00 GMT')."""
+    if v in (None, ""):
+        return ""
+    try:
+        dt = parsedate_to_datetime(str(v).strip())
+        if dt.tzinfo is None:
+            # RSS date không múi giờ được RSS 2.0 quy ước là UTC; không tự gán giờ địa phương.
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
+    except (TypeError, ValueError, OverflowError):
+        return doi_thoi_gian(v)
+
+
+def doi_gio_rss(entry: Any) -> Tuple[str, str]:
+    """Trả (ISO UTC, 'published'|'updated') từ một entry feedparser đã đọc sẵn.
+
+    Hàm nhận entry/dict, KHÔNG nhận URL và không bao giờ tự tải feed. Ưu tiên giờ đăng;
+    chỉ dùng giờ cập nhật khi entry không có giờ đăng.
+    """
+    for ten, co_so in (("published", "published"), ("updated", "updated")):
+        iso = _doi_gio_rss_chuoi(entry.get(ten)) if hasattr(entry, "get") else ""
+        if iso:
+            return iso, co_so
+        moc = entry.get(ten + "_parsed") if hasattr(entry, "get") else None
+        if moc:
+            try:
+                dt = datetime(*moc[:6], tzinfo=timezone.utc)
+                return dt.isoformat(timespec="seconds"), co_so
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return "", "published"
 
 
 def sang_gio_vn(iso: str) -> str:
@@ -397,10 +439,180 @@ class Emirates247FeaturedAdapter(Emirates247Adapter):
     source_id = "uae_emirates247_featured"
 
 
+# ----------------------------------------------------------------------
+# Google News RSS — offline adapter (không bật trong production)
+# ----------------------------------------------------------------------
+GOOGLE_NEWS_RSS = "https://news.google.com/rss"
+GOOGLE_NEWS_RSS_SEARCH = GOOGLE_NEWS_RSS + "/search"
+UAE_GOOGLE_NEWS_LOCALE = {"hl": "en-AE", "gl": "AE", "ceid": "AE:en"}
+
+
+def xay_url_google_news(truy_van: str, hl: str = "en-AE", gl: str = "AE", ceid: str = "AE:en",
+                        gio: Optional[int] = 24, endpoint: str = GOOGLE_NEWS_RSS_SEARCH) -> str:
+    """Dựng URL tìm kiếm Google News RSS; chỉ tạo chuỗi, KHÔNG gọi mạng.
+
+    `gio=24` thêm toán tử `when:24h` tương tự luồng Việt Nam. Để `gio=None` khi không muốn
+    thêm bộ lọc thời gian. Tham số locale được giữ nguyên cấu hình; việc Google có thực sự
+    hỗ trợ ấn bản UAE tiếng Anh hay không vẫn phải kiểm chứng riêng (hiện `verified: false`).
+    """
+    p = urlsplit(endpoint or GOOGLE_NEWS_RSS_SEARCH)
+    tham_so = dict(parse_qsl(p.query, keep_blank_values=True))
+    q = str(truy_van or "").strip()
+    if q:
+        if gio is not None:
+            gio_int = int(gio)
+            if gio_int <= 0:
+                raise ValueError("gio phải dương hoặc None")
+            if not re.search(r"\bwhen:\d+[hd]\b", q, re.IGNORECASE):
+                q = f"({q}) when:{gio_int}h"
+            else:
+                q = f"({q})"
+        tham_so["q"] = q
+    else:
+        tham_so.pop("q", None)
+        if p.path.rstrip("/") == "/rss/search":
+            p = p._replace(path=urlsplit(GOOGLE_NEWS_RSS).path)
+    tham_so.update({"hl": hl, "gl": gl, "ceid": ceid})
+    return urlunsplit((p.scheme, p.netloc, p.path, urlencode(tham_so), p.fragment))
+
+
+# Bí danh tiếng Anh cho người dùng code mới; tên chính vẫn theo conventions của project.
+google_news_rss_url = xay_url_google_news
+
+
+def _ma_story_google(link: str) -> str:
+    """Mã ổn định từ path của link chuyển tiếp Google, bỏ query theo dõi/locale."""
+    p = urlsplit(link)
+    khoa = p.path or link
+    return "gnr:" + hashlib.sha1(("google-news|" + khoa).encode("utf-8")).hexdigest()[:16]
+
+
+def _mo_ta_google_rss(entry: Any) -> str:
+    """Chỉ lấy mô tả ngắn, loại bỏ related-links/HTML danh sách của Google News.
+
+    Feed Google thật thường có description dạng <ol><li><a ...>; đó không phải mô tả
+    bài gốc nên trả rỗng. Với description thật là một đoạn văn ngắn, vẫn làm sạch HTML
+    và giới hạn 300 ký tự như các adapter UAE khác.
+    """
+    raw = html.unescape(str(entry.get("summary") or entry.get("description") or ""))
+    if re.search(r"<(?:ol|ul|li|a|font)\b|news\.google\.com/rss/articles", raw, re.IGNORECASE):
+        return ""
+    sach = lam_sach_van_ban(raw)
+    return re.sub(r"\s+([.,;:!?])", r"\1", sach)
+
+
+class GoogleNewsRssAdapter(Adapter):
+    """Đọc nội dung RSS Google News đã được HTTP layer tải về (test luôn là mock).
+
+    Điểm khác với adapter JSON: mỗi nguồn có thể gồm nhiều truy vấn, nên `urls()` trả danh
+    sách URL và `thu_thap` gọi từng URL. Parser chỉ nhận bytes/text đã có hoặc FeedParserDict;
+    nó không gọi `feedparser.parse(url)`, nhờ vậy không thể vô tình thực hiện request khi test.
+
+    Google RSS chỉ cung cấp tiêu đề, nhà xuất bản, giờ và link chuyển tiếp Google. Description
+    thường là danh sách bài liên quan, nên chỉ giữ khi là một đoạn văn ngắn không related-links.
+    Không resolve link chuyển tiếp hoặc đoán URL báo gốc trong adapter offline này.
+    """
+
+    source_id = "uae_google_news"
+    source_name = "Google News RSS (UAE)"
+    base_url = GOOGLE_NEWS_RSS
+    hosts = ("news.google.com",)
+
+    def __init__(self, endpoint: str = "", queries: Optional[List[str]] = None,
+                 params: Optional[Dict[str, Any]] = None):
+        super().__init__(endpoint or GOOGLE_NEWS_RSS_SEARCH)
+        self.queries = [str(q).strip() for q in (queries or []) if str(q).strip()]
+        self.params = dict(params or {})
+        self.hl = str(self.params.get("hl") or UAE_GOOGLE_NEWS_LOCALE["hl"])
+        self.gl = str(self.params.get("gl") or UAE_GOOGLE_NEWS_LOCALE["gl"])
+        self.ceid = str(self.params.get("ceid") or UAE_GOOGLE_NEWS_LOCALE["ceid"])
+        self.gio = self.params.get("when_hours", self.params.get("gio", 24))
+        self.so_tin_moi_feed = max(1, int(self.params.get("max_items_per_feed", 5)))
+
+    def urls(self) -> List[str]:
+        """Danh sách URL cần đọc; không thực hiện request."""
+        endpoint = self.endpoint
+        if self.queries and urlsplit(endpoint).path.rstrip("/") in ("", "/rss"):
+            endpoint = GOOGLE_NEWS_RSS_SEARCH
+        if not self.queries:
+            return [xay_url_google_news("", self.hl, self.gl, self.ceid, None, endpoint)]
+        return [xay_url_google_news(q, self.hl, self.gl, self.ceid, self.gio, endpoint) for q in self.queries]
+
+    def phan_tich(self, raw: Any) -> Tuple[List[TinTho], int]:
+        import feedparser
+
+        try:
+            if isinstance(raw, (bytes, bytearray)):
+                if not raw:
+                    raise NguonLoi("cau_truc", "nội dung RSS rỗng")
+                feed = feedparser.parse(io.BytesIO(bytes(raw)))
+            elif isinstance(raw, str):
+                if not raw.strip():
+                    raise NguonLoi("cau_truc", "nội dung RSS rỗng")
+                feed = feedparser.parse(io.BytesIO(raw.encode("utf-8")))
+            elif hasattr(raw, "get") and raw.get("entries") is not None:
+                feed = raw
+            else:
+                raise NguonLoi("cau_truc", "phản hồi không phải nội dung RSS/XML")
+        except NguonLoi:
+            raise
+        except Exception as e:  # feedparser có thể ném lỗi giải mã XML
+            raise NguonLoi("cau_truc", f"không đọc được RSS/XML: {str(e)[:160]}") from e
+
+        entries = feed.get("entries") if hasattr(feed, "get") else getattr(feed, "entries", None)
+        if not isinstance(entries, (list, tuple)):
+            raise NguonLoi("cau_truc", "RSS không có mảng entries")
+        thong_tin_feed = feed.get("feed") if hasattr(feed, "get") else getattr(feed, "feed", None)
+        if not entries and (getattr(feed, "bozo", False) or not thong_tin_feed):
+            raise NguonLoi("cau_truc", "không đọc được cấu trúc RSS/XML")
+
+        tin: List[TinTho] = []
+        bo = 0
+        for entry in entries[:self.so_tin_moi_feed]:
+            if not hasattr(entry, "get"):
+                bo += 1
+                continue
+            tieu_de = lam_sach_van_ban(entry.get("title"), 300)
+            link = str(entry.get("link") or "").strip()
+            try:
+                link_hop_le = (urlsplit(link).scheme in ("http", "https") and _host_hop_le(link, self.hosts))
+            except ValueError:
+                link_hop_le = False
+            if not tieu_de or not link or not link_hop_le:
+                bo += 1
+                continue
+            iso, co_so = doi_gio_rss(entry)
+            nguon = entry.get("source")
+            if hasattr(nguon, "get"):
+                ten_bao = nguon.get("title") or ""
+            else:
+                ten_bao = nguon or ""
+            ten_bao = lam_sach_van_ban(ten_bao, 120) or self.source_name
+            tin.append(TinTho(
+                source_id=self.source_id,
+                source_name=ten_bao,
+                story_id=_ma_story_google(link),
+                title=tieu_de,
+                link=link,
+                summary=_mo_ta_google_rss(entry),  # bỏ related-links; chỉ giữ mô tả ngắn nếu có
+                author=lam_sach_van_ban(entry.get("author"), 120),
+                published_at=iso,
+                time_basis=co_so if iso else "published",
+                sections=[],
+                link_suy_ra=False,
+            ))
+        return tin, bo
+
+
+# Tên ngắn hơn cho code gọi adapter; cả hai đều là cùng implementation.
+GoogleNewsAdapter = GoogleNewsRssAdapter
+
+
 ADAPTERS: Dict[str, type] = {GulfNewsAdapter.source_id: GulfNewsAdapter, KhaleejTimesAdapter.source_id: KhaleejTimesAdapter,
                              WamLatestAdapter.source_id: WamLatestAdapter, WamEmiratesAdapter.source_id: WamEmiratesAdapter,
                              Emirates247TrendingAdapter.source_id: Emirates247TrendingAdapter,
-                             Emirates247FeaturedAdapter.source_id: Emirates247FeaturedAdapter}
+                             Emirates247FeaturedAdapter.source_id: Emirates247FeaturedAdapter,
+                             GoogleNewsRssAdapter.source_id: GoogleNewsRssAdapter}
 
 
 # ----------------------------------------------------------------------
@@ -431,6 +643,37 @@ def http_get_json(url: str, timeout: int = TIMEOUT_GIAY, thu_lai: int = 1, ngu: 
     raise loi  # type: ignore[misc]
 
 
+def http_get_rss(url: str, timeout: int = TIMEOUT_GIAY, thu_lai: int = 1,
+                 ngu: Callable[[float], None] = time.sleep) -> Tuple[int, Any]:
+    """GET nội dung RSS/XML và trả `(status, bytes)`; test thay hàm này bằng mock.
+
+    Không dùng `feedparser.parse(url)`: tách HTTP khỏi parser giúp kiểm soát request và
+    bảo đảm bộ đọc offline không tự gọi mạng. Không thử lại 401/403/429.
+    """
+    import requests
+    loi = None
+    for lan in range(thu_lai + 1):
+        try:
+            r = requests.get(
+                url,
+                headers={"User-Agent": USER_AGENT, "Accept": "application/rss+xml, application/xml, text/xml"},
+                timeout=timeout,
+            )
+        except requests.RequestException as e:
+            loi = NguonLoi("mang", str(e)[:200])
+        else:
+            if r.status_code >= 500:
+                loi = NguonLoi("http", f"HTTP {r.status_code}")
+            else:
+                noi_dung = getattr(r, "content", None)
+                if noi_dung is None:
+                    noi_dung = r.text
+                return r.status_code, noi_dung
+        if lan < thu_lai:
+            ngu(2.0)
+    raise loi  # type: ignore[misc]
+
+
 # ----------------------------------------------------------------------
 # Điều phối một lần thu thập
 # ----------------------------------------------------------------------
@@ -444,8 +687,9 @@ def _dem_tin(tin: List[TinTho]) -> int:
     return len(tin)
 
 
-def _thanh_tin_kho(t: TinTho) -> Dict[str, Any]:
+def _thanh_tin_kho(t: TinTho, source_type: Optional[str] = None) -> Dict[str, Any]:
     """TinTho -> dict kiểu kho (+ các trường cộng thêm). Chưa có bản tóm tắt tiếng Việt."""
+    source_type = source_type or ("google_news" if t.source_id == GoogleNewsRssAdapter.source_id else "api")
     category = next((s for s in t.sections if s.strip().lower() not in ("uae", "news")), "") or "UAE"
     it: Dict[str, Any] = {
         "time": sang_gio_vn(t.published_at),
@@ -460,9 +704,13 @@ def _thanh_tin_kho(t: TinTho) -> Dict[str, Any]:
         "market": "UAE",
         "country": "UAE",
         "published_at": t.published_at,
-        "source_type": "api",
+        "source_type": source_type,
         "content_rights": "metadata_only",
     }
+    # Chỉ Google cần source_id nội bộ để chọn filter_policy theo registry;
+    # không thay schema/dict của các adapter JSON hiện có.
+    if t.source_id == GoogleNewsRssAdapter.source_id:
+        it["source_id"] = t.source_id
     if t.author:
         it["author"] = t.author
     if t.time_basis != "published":
@@ -470,6 +718,53 @@ def _thanh_tin_kho(t: TinTho) -> Dict[str, Any]:
     if t.link_suy_ra:
         it["link_suy_ra"] = 1
     return it
+
+
+def _doc_mot_nguon(ad: Adapter, fetcher: HttpGet) -> Tuple[List[TinTho], int, List[str], int]:
+    """Đọc một nguồn và trả `(tin, bỏ_qua, cảnh_báo, số_feed)`.
+
+    Adapter JSON giữ nguyên một request. Google News RSS có thể có nhiều query: một feed
+    lỗi được ghi cảnh báo và các feed khác vẫn được xử lý; nếu tất cả feed lỗi thì ném lỗi
+    đầu tiên để điều phối ghi trạng thái nguồn như các nguồn hiện có.
+    """
+    if not isinstance(ad, GoogleNewsRssAdapter):
+        ma, raw = fetcher(ad.endpoint)
+        if ma != 200:
+            raise NguonLoi("http", f"HTTP {ma} (không thử lách; kiểm tra điều khoản/quyền truy cập của nguồn)")
+        if raw is None:
+            raise NguonLoi("json", "phản hồi không phải JSON")
+        tin, bo = ad.phan_tich(raw)
+        return tin, bo, [], 1
+
+    tin: List[TinTho] = []
+    bo = 0
+    canh_bao: List[str] = []
+    so_feed = 0
+    loi_dau: Optional[NguonLoi] = None
+    for url in ad.urls():
+        try:
+            ma, raw = fetcher(url)
+            if ma != 200:
+                raise NguonLoi("http", f"HTTP {ma} (không thử lách; kiểm tra điều khoản/quyền truy cập của nguồn)")
+            if raw is None:
+                raise NguonLoi("rss", "phản hồi không phải RSS/XML")
+            tin_moi, bo_moi = ad.phan_tich(raw)
+            so_feed += 1
+            bo += bo_moi
+            if not tin_moi:
+                canh_bao.append(f"{url}: không đọc ra bài nào")
+            tin.extend(tin_moi)
+        except NguonLoi as e:
+            loi_dau = loi_dau or e
+            canh_bao.append(f"{url}: {e}")
+        except Exception as e:  # noqa: BLE001 - một feed lỗi không làm mất feed khác
+            loi_dau = loi_dau or NguonLoi("mang", str(e)[:200])
+            canh_bao.append(f"{url}: [khac] {e}")
+    if not so_feed:
+        raise loi_dau or NguonLoi("cau_truc", "không có feed RSS nào được đọc")
+    if not tin:
+        raise NguonLoi("cau_truc", f"không đọc ra bài nào từ {so_feed} feed RSS")
+    return tin, bo, canh_bao, so_feed
 
 
 def thu_thap(
@@ -490,7 +785,7 @@ def thu_thap(
     from signal_filter import phan_loai, tai_cau_hinh
 
     env = dict(os.environ) if env is None else env
-    http_get = http_get or http_get_json
+    http_get_mo = http_get
     bay_gio = bay_gio or datetime.now(timezone.utc)
     ds_nguon = nguon if nguon is not None else sr.tai_nguon()
     tat = nguon_bi_tat_khan_cap(env)
@@ -514,20 +809,20 @@ def thu_thap(
         if not sr.duoc_phep_thu_thap(s, env):
             tk["nguon"][s.source_id] = {"trang_thai": s.trang_thai(env)}
             continue
-        cac_nguon.append((s, lop(s.api_endpoint)))
+        if lop is GoogleNewsRssAdapter:
+            ad = lop(s.api_endpoint, queries=s.queries, params=s.params)
+        else:
+            ad = lop(s.api_endpoint)
+        cac_nguon.append((s, ad))
 
     for s, ad in cac_nguon:
         tt: Dict[str, Any] = {"trang_thai": sr.ACTIVE}
         tk["nguon"][s.source_id] = tt
+        fetcher = http_get_mo or (http_get_rss if isinstance(ad, GoogleNewsRssAdapter) else http_get_json)
         try:
-            ma, raw = http_get(ad.endpoint)
-            if ma != 200:
-                raise NguonLoi("http", f"HTTP {ma} (không thử lách; kiểm tra điều khoản/quyền truy cập của nguồn)")
-            if raw is None:
-                raise NguonLoi("json", "phản hồi không phải JSON")
-            tin, bo = ad.phan_tich(raw)
+            tin, bo, canh_bao, so_feed = _doc_mot_nguon(ad, fetcher)
             if not tin:
-                raise NguonLoi("cau_truc", f"không đọc ra bài nào (bỏ qua {bo}); cấu trúc API có thể đã đổi")
+                raise NguonLoi("cau_truc", f"không đọc ra bài nào (bỏ qua {bo}); cấu trúc nguồn có thể đã đổi")
         except NguonLoi as e:
             tt.update(trang_thai="LOI", loi=str(e))
             in_log(f"  ❌ {s.source_name}: {e}")
@@ -539,19 +834,24 @@ def thu_thap(
             sr.ghi_ket_qua(s.source_id, False, f"[khac] {e}", duong_dan_trang_thai)
             continue
         sr.ghi_ket_qua(s.source_id, True, "", duong_dan_trang_thai)
-        tt.update(doc=len(tin), bo_qua_thieu_truong=bo, link_suy_ra=sum(1 for x in tin if x.link_suy_ra))
+        tt.update(doc=len(tin), bo_qua_thieu_truong=bo, link_suy_ra=sum(1 for x in tin if x.link_suy_ra),
+                  so_feed=so_feed)
+        if canh_bao:
+            tt["canh_bao"] = canh_bao
+            in_log(f"  ⚠️ {s.source_name}: {len(canh_bao)} feed/cảnh báo; đang giữ các bài đọc được.")
         tk["tai_ve"] += len(tin)
         max_h = (s.params or {}).get("max_age_hours")
         loai_muc = {str(x).strip().lower() for x in (s.params or {}).get("exclude_sections", []) or []}
         for t in tin:
-            it = _thanh_tin_kho(t)
+            it = _thanh_tin_kho(t, source_type=s.source_type)
             # Tầng 0 (theo chuyên mục do chính báo gán): bỏ thể thao/giải trí/lối sống trước mọi xử lý khác
             trung_muc = next((x for x in t.sections if x.strip().lower() in loai_muc), "")
             if trung_muc:
                 tk["bi_loc"] += 1
                 ghi_loai(it, f"loai_muc_nguon:{trung_muc}")
                 continue
-            if t.time_basis == "published" and dedup.qua_cu(t.published_at, max_h, bay_gio):
+            # Google RSS đôi khi chỉ có updated; vẫn áp dụng cửa sổ tuổi để tránh giữ tin cũ.
+            if (t.time_basis == "published" or s.source_type == "google_news") and dedup.qua_cu(t.published_at, max_h, bay_gio):
                 tk["qua_cu"] += 1
                 ghi_loai(it, "qua_cu")
                 continue
@@ -581,10 +881,13 @@ def thu_thap(
 
     # 3) Lọc theo tín hiệu đầu tư (chính sách theo từng nguồn; mặc định keep_only)
     cfg = cau_hinh_loc or tai_cau_hinh()
-    chinh_sach = {s.source_name: (s.params or {}).get("filter_policy", "keep_only") for s, _ in cac_nguon}
+    chinh_sach: Dict[str, str] = {}
+    for s, _ in cac_nguon:
+        chinh_sach[s.source_id] = (s.params or {}).get("filter_policy", "keep_only")
+        chinh_sach[s.source_name] = (s.params or {}).get("filter_policy", "keep_only")
     ket_qua: List[Dict[str, Any]] = []
     for it in sau_kho:
-        cs = chinh_sach.get(it["source"], "keep_only")
+        cs = chinh_sach.get(it.get("source_id"), chinh_sach.get(it["source"], "keep_only"))
         r = phan_loai(it, cfg)
         it["loc"], it["loc_ly_do"] = r["decision"], r["reason"]
         if r.get("lane"):
