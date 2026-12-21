@@ -213,6 +213,18 @@ def _khoa_tin(it):
     return ("t", " ".join((it.get("title") or "").lower().split()))
 
 
+# Tiêu đề "rác" do nguồn trả về nguyên mẫu chưa điền, ví dụ Yahoo Finance: "META_TITLE_QUOTE".
+# Đặc điểm: MỘT từ duy nhất, toàn chữ HOA/số, nối bằng gạch dưới, không có khoảng trắng. Tiêu đề báo thật
+# không bao giờ có dạng này (ngay cả mã như "VN30" cũng không có gạch dưới).
+_RE_TIEU_DE_RAC = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
+
+
+def la_tin_rac(it):
+    """Tin có tiêu đề là mẫu giữ chỗ của nguồn (vd. META_TITLE_QUOTE) -> không có nội dung thật, không được đăng."""
+    tieu_de = (it.get("title") or "").strip()
+    return bool(_RE_TIEU_DE_RAC.match(tieu_de))
+
+
 def chuan_hoa_ngay_cu(goi):
     """File ngày do phiên bản cũ tạo (chưa có nhãn phiên): suy ra phiên từ giờ tổng hợp.
     Trả về chính đối tượng đã được bổ sung 'editions' và 'ed' cho từng tin."""
@@ -237,10 +249,13 @@ def gop_ban_tin(cu, moi_theo_muc, ed, gio_hien_thi, ngay):
 
     cac_muc = []
     for id_muc, nhom, ten in CAC_MUC:
-        da_co = cu_theo_muc.get(id_muc, [])
+        da_co = [it for it in cu_theo_muc.get(id_muc, []) if not la_tin_rac(it)]   # tự dọn tin rác đã lỡ lưu
         chi_muc = {_khoa_tin(it): it for it in da_co}
         them = []
         for it in moi_theo_muc.get(id_muc, []):
+            if la_tin_rac(it):
+                print(f"  ⚠️ Bỏ tin rác (tiêu đề là mẫu giữ chỗ): {it.get('title')!r} — {it.get('source', '?')}")
+                continue
             k = _khoa_tin(it)
             ex = chi_muc.get(k)
             if ex is not None:
