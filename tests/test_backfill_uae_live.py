@@ -174,12 +174,12 @@ def test_khong_chon_google_news():
     assert all(s.source_id != "uae_google_news" for s in live._nguon_live({}))
 
 
-def test_phien_backfill_uu_tien_phien_hien_tai_va_cho_phep_ghi_de(tmp_path, monkeypatch):
+def test_phien_backfill_auto_theo_kho_va_cho_phep_ghi_de(tmp_path, monkeypatch):
     monkeypatch.setattr(live.archive, "DATA_DIR", str(tmp_path))
     (tmp_path / "2026-12-01.json").write_text(json.dumps({
         "date": "2026-12-01", "generated_at": "17:00 ngày 01/12/2026",
         "editions": {"sang": {}, "chieu": {}}, "sections": [],
     }))
     monkeypatch.setattr(live.archive, "phien_hien_tai", lambda: "sang")
-    assert live._phien_cho_ngay("2026-12-01") == "sang"
-    assert live._phien_cho_ngay("2026-12-01", "chieu") == "chieu"
+    assert live._phien_cho_ngay("2026-12-01") == "chieu"
+    assert live._phien_cho_ngay("2026-12-01", "sang") == "sang"

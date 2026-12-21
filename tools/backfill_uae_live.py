@@ -494,18 +494,17 @@ def _goi_gemini_mac_dinh() -> Optional[GoiGemini]:
 def _phien_cho_ngay(ngay: str, phien_yeu_cau: Optional[str] = None) -> str:
     """Chọn phiên mà không gán nhãn lịch sử theo giờ giả của bài.
 
-    File cũ không có `editions` được suy từ generated_at thật của file.  File
-    chưa tồn tại dùng phiên của lần chạy hiện tại; `backfilled_at` ghi riêng
-    thời điểm đó.  Có thể truyền `phien_yeu_cau` để chọn rõ sáng/chiều.  Không
-    dùng giờ đăng của tin để chọn phiên.
+    File cũ không có `editions` được suy từ generated_at thật của file.  Nếu
+    kho đã có cả hai phiên, auto chọn phiên chiều (phiên gần nhất), không phụ
+    thuộc giờ máy; có thể truyền `phien_yeu_cau` để chọn rõ sáng/chiều.  File
+    chưa tồn tại dùng phiên của lần chạy hiện tại, và `backfilled_at` ghi riêng
+    thời điểm đó.  Không dùng giờ đăng của tin để chọn phiên.
     """
     if phien_yeu_cau in archive.TEN_PHIEN:
         return phien_yeu_cau
     goi = archive._doc_json(os.path.join(archive.DATA_DIR, f"{ngay}.json"), None)
     editions = (goi or {}).get("editions") or {}
     hien_tai = archive.phien_hien_tai()
-    if hien_tai in editions:
-        return hien_tai
     if editions:
         return "chieu" if "chieu" in editions else "sang"
     if goi:
