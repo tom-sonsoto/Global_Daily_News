@@ -116,6 +116,9 @@ sources:
       sitemap:
         index: "https://www.khaleejtimes.com/sitemap.xml"
         daily: "https://www.khaleejtimes.com/sitemap/sitemap-daily-{date}.xml"
+        # robots.txt khai báo thêm news_sitemap.xml. Chỉ nhận title/date trong
+        # news:news; không dùng lastmod, ngày URL hay caption ảnh làm ngày đăng.
+        news_sitemap: "https://www.khaleejtimes.com/news_sitemap.xml"
         # Chưa chứng minh daily=ngày đăng gốc; lastmod chỉ là cập nhật.
         daily_date_is_publication: false
     note: >-

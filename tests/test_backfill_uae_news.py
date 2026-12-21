@@ -109,15 +109,18 @@ def test_bu_mock_khong_tu_y_them_ngay_giua_hai_khoang():
     assert kq["loc"]["ngoai_khoang"] == 2  # 20/12 và 30/11 đều bị loại
 
 
-def test_cli_offline_khong_goi_mang_va_khong_ghi_kho(monkeypatch, capsys):
+def test_cli_offline_khong_goi_mang_va_khong_ghi_kho(monkeypatch, capsys, tmp_path):
     def khong_duoc_goi(*args, **kwargs):
         raise AssertionError("CLI offline không được gọi HTTP")
 
     monkeypatch.setattr(us, "http_get_rss", khong_duoc_goi)
     monkeypatch.setattr(us, "http_get_json", khong_duoc_goi)
+    # Kho thật có thể đã có dữ liệu sau backfill; cô lập CLI trong thư mục tạm
+    # để kiểm tra chính xác việc mock không tạo/ghi file.
+    monkeypatch.chdir(tmp_path)
     rc = backfill.main([
         "--ngay-cap-nhat", "2026-12-21", "--tu-ngay", "2026-12-01",
-        "--den-ngay", "2026-12-20", "--mock-dir", str(FIXTURE),
+        "--den-ngay", "2026-12-20", "--mock-dir", str(FIXTURE.resolve()),
     ])
     assert rc == 0
     out = capsys.readouterr().out

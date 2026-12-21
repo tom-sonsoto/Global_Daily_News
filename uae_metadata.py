@@ -486,6 +486,16 @@ def thu_thap_sitemap(
                 tk["loi"].append({"url": index_url, "loi": f"HTTP {ma}"})
         except Exception as e:
             tk["loi"].append({"url": index_url, "loi": str(e)[:200]})
+    # Some publishers expose a separate Google News urlset which contains
+    # explicit news:title and news:publication_date fields.  It is useful only
+    # for those explicit fields: lastmod, URL dates and image captions still
+    # have no publication semantics.  Keep it as an additional urlset rather
+    # than treating the index as though it were an RSS feed.
+    news_sitemap = cfg.get("news_sitemap", "")
+    if news_sitemap:
+        seen_paths = {urlsplit(url).path for url, _ in urls}
+        if urlsplit(news_sitemap).path not in seen_paths:
+            urls.append((news_sitemap, ""))
     # A checked direct template remains a fallback if an index is temporarily
     # unavailable; it is still the same publisher's public sitemap.
     if not urls:

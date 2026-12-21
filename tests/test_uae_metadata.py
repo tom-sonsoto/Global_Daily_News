@@ -242,3 +242,51 @@ def test_only_official_publisher_hosts_are_accepted():
     tin, tk = um.doc_sitemap(raw, source)
     assert tin == []
     assert tk["bo_qua"] == 1
+
+
+def test_khaleej_news_sitemap_uses_only_explicit_news_metadata():
+    source = _source("uae_khaleej_times")
+    raw = b"""<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'
+      xmlns:news='http://www.google.com/schemas/sitemap-news/0.9'
+      xmlns:image='http://www.google.com/schemas/sitemap-image/1.1'>
+      <url><loc>https://www.khaleejtimes.com/uae/example-story</loc>
+      <lastmod>2026-12-21T19:27:50.472Z</lastmod>
+      <image:image><image:title>Caption, not a headline</image:title></image:image>
+      <news:news><news:publication_date>2026-12-01T10:00:00.000Z</news:publication_date>
+      <news:title>Verified Khaleej headline</news:title></news:news></url></urlset>"""
+    tin, tk = um.doc_sitemap(raw, source)
+    assert len(tin) == 1
+    it = tin[0]
+    assert it.title == "Verified Khaleej headline"
+    assert it.published_at == "2026-12-01T10:00:00+00:00"
+    assert it.time_basis == "published"
+    assert it.updated_at == "2026-12-21T19:27:50+00:00"
+    assert it.summary == ""
+    assert tk["thieu_tieu_de"] == 0 and tk["thieu_ngay_dang"] == 0
+
+
+def test_news_sitemap_is_read_when_daily_index_is_unavailable():
+    source = _source("uae_khaleej_times")
+    source.params = dict(source.params or {})
+    source.params["sitemap"] = dict(source.params["sitemap"])
+    source.params["sitemap"]["daily"] = "https://www.khaleejtimes.com/sitemap/sitemap-daily-{date}.xml"
+    news_url = source.params["sitemap"]["news_sitemap"]
+    news_xml = b"""<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'
+      xmlns:news='http://www.google.com/schemas/sitemap-news/0.9'>
+      <url><loc>https://www.khaleejtimes.com/uae/example-story</loc>
+      <news:news><news:publication_date>2026-12-01T10:00:00.000Z</news:publication_date>
+      <news:title>Verified Khaleej headline</news:title></news:news></url></urlset>"""
+    requested = []
+
+    def xml_get(url):
+        requested.append(url)
+        if url == news_url:
+            return 200, news_xml
+        return 403, b"blocked"
+
+    tin, tk = um.thu_thap_sitemap(
+        source, "2026-12-01", "2026-12-01", xml_get, in_log=lambda _: None,
+    )
+    assert len(tin) == 1 and tin[0].title == "Verified Khaleej headline"
+    assert news_url in requested and news_url in tk["urls"]
+    assert any(x["url"] == source.params["sitemap"]["index"] for x in tk["loi"])
