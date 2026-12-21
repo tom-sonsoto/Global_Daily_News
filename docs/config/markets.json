@@ -17,7 +17,7 @@
         "image": "assets/backgrounds/uae.jpg",
         "image_mobile": "assets/backgrounds/uae-m.jpg",
         "position": "center 30%",
-        "scrim": 0.6,
+        "scrim": 0.35,
         "fallback": ["#0B2B45", "#C9A66B"],
         "credit": null
       }
@@ -36,7 +36,7 @@
         "image": "assets/backgrounds/vietnam.jpg",
         "image_mobile": "assets/backgrounds/vietnam-m.jpg",
         "position": "center 40%",
-        "scrim": 0.6,
+        "scrim": 0.35,
         "fallback": ["#14304F", "#B8352E"],
         "credit": null
       }
