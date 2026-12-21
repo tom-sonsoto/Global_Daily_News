@@ -43,17 +43,22 @@ sources:
     source_type: google_news
     api_endpoint: ""
     api_key_env: ""
-    enabled: false                 # bật sau khi thử trên máy có mạng (Phase 3)
+    enabled: false                 # CHỈ adapter offline; chưa bật vì điều khoản sử dụng feed
     priority: 1
     polling_interval: "2/day"
     rate_limit: ""
     reliability_score: null
     attribution_url: "https://news.google.com"
     # Tham số vùng/ngôn ngữ dưới đây là GIẢ ĐỊNH CHƯA KIỂM CHỨNG
-    params: {hl: en-AE, gl: AE, ceid: "AE:en", verified: false}
+    params: {hl: en-AE, gl: AE, ceid: "AE:en", verified: false, max_age_hours: 24, max_items_per_feed: 5, filter_policy: keep_only}
     queries: ["UAE economy", "UAE financial markets", "UAE banking", "UAE investment", "Dubai economy", "Abu Dhabi economy",
               "UAE real estate", "UAE stock market", "UAE oil and gas", "UAE business", "UAE government policy",
               "UAE inflation", "UAE interest rates", "UAE FDI", "UAE Vietnam trade", "UAE Vietnam investment"]
+    note: >-
+      Adapter RSS/URL builder đã có kiểm thử hoàn toàn bằng mock; NGUỒN VẪN DISABLED. Feed Google News ghi rõ chỉ dùng
+      cho personal feed reader, personal non-commercial use và cấm các sử dụng khác. Chưa có xác nhận quyền cho pipeline
+      tự động/thương mại. Tham số en-AE/AE/AE:en chưa được xác minh là ấn bản UAE tiếng Anh; không tự suy ra URL báo gốc
+      từ link chuyển tiếp Google. Chỉ bật sau khi rà soát quyền sử dụng và kiểm tra trực tiếp trên môi trường được phép.
   # ---- API JSON công khai của hai báo (người dùng cung cấp ngày 19/12/2026). KHÔNG có tài liệu API chính thức. ----
   # Chỉ lưu siêu dữ liệu + link gốc (xem uae_sources.py). Tắt khẩn cấp: NEWS_SOURCES_DISABLED=uae_gulf_news,uae_khaleej_times
   - source_id: uae_gulf_news

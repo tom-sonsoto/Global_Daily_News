@@ -93,3 +93,22 @@ def test_pdf_ba_ngon_ngu_co_muc_uae(kho):
     kq, _ = main.xuat_bao_cao_pdf(None, None, None, None, None, ngay=NGAY, df_uae=df)
     assert set(kq) == {"vi", "en", "bilingual"}
     assert all(os.path.getsize(m["path"]) > 1000 for m in kq.values())
+
+
+def test_lay_tin_uae_giu_source_type_google(kho, monkeypatch):
+    item = {
+        "time": "19/12/2026 13:00", "category": "UAE", "title": "UAE markets update",
+        "source": "Market Desk", "summary": "", "summary_en": "", "title_en": "UAE markets update",
+        "link": "https://news.google.com/rss/articles/MOCK1", "story_id": "gnr:mock",
+        "source_id": "uae_google_news", "market": "UAE", "country": "UAE",
+        "published_at": "2026-12-19T06:00:00+00:00", "source_type": "google_news",
+        "content_rights": "metadata_only",
+    }
+    tk = {"nguon": {"uae_google_news": {"trang_thai": "ACTIVE", "doc": 1}}, "tai_ve": 1,
+          "qua_cu": 0, "trung_lo": 0, "trung_kho": 0, "bi_loc": 0, "giu": 1}
+    monkeypatch.setattr(uae_sources, "thu_thap", lambda: ([item], [], tk))
+    monkeypatch.setattr(main, "goi_gemini", lambda prompt: {"ket_qua": [{"id": 0, "tom_tat_vn": "Tóm tắt mock"}]})
+    df = main.lay_tin_uae()
+    assert len(df) == 1
+    assert df.iloc[0]["Loại nguồn"] == "google_news"
+    assert df.iloc[0]["Nguồn báo"] == "Market Desk"

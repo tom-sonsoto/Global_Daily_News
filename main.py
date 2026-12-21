@@ -669,13 +669,15 @@ def _id_tin_uae_so(gia_tri):
 
 
 def lay_tin_uae():
-    """Tin UAE từ API công khai của Gulf News và Khaleej Times (xem uae_sources.py).
+    """Tin UAE từ các nguồn đang ACTIVE trong Source Registry (xem uae_sources.py).
 
-    Chỉ lưu siêu dữ liệu + link gốc. Đã khử trùng (trong lần chạy và so với 14 ngày trong kho) và lọc theo tín hiệu
+    Google News RSS chỉ là adapter offline/disabled; các nguồn JSON hiện có vẫn dùng như cũ.
+    Chỉ lưu siêu dữ liệu + link nguồn (Google RSS giữ redirect kèm tên nhà xuất bản). Đã khử trùng
+    (trong lần chạy và so với 14 ngày trong kho) và lọc theo tín hiệu
     đầu tư TRƯỚC khi gọi Gemini, nên tin trùng/không liên quan không tốn lượt gọi AI. Lỗi ở nguồn này không bao giờ
     làm hỏng các nguồn khác: trả về bảng trống.
     """
-    print("\n[UAE] Đang lấy tin UAE từ Gulf News và Khaleej Times...")
+    print("\n[UAE] Đang lấy tin UAE từ các nguồn đang bật trong Source Registry...")
     try:
         import uae_sources
         from signal_filter import ghi_so_loai
@@ -686,6 +688,8 @@ def lay_tin_uae():
         return pd.DataFrame()
     for sid, t in tk["nguon"].items():
         print(f"  -> {sid}: {t.get('trang_thai')}" + (f" (đọc {t['doc']} bài)" if "doc" in t else "") + (f" — {t['loi']}" if "loi" in t else ""))
+        if t.get("canh_bao"):
+            print(f"     ⚠️ {len(t['canh_bao'])} feed/cảnh báo; xem thống kê nguồn để biết chi tiết.")
     print(f"  -> Tải {tk['tai_ve']}, quá cũ {tk['qua_cu']}, trùng trong lần chạy {tk['trung_lo']}, "
           f"trùng kho {tk['trung_kho']}, bị lọc {tk['bi_loc']}, GIỮ {tk['giu']}.")
     duong_dan_cu = os.path.join(WORKDIR, "uae_tin_noi_bat.csv")
@@ -733,7 +737,7 @@ def lay_tin_uae():
             "Link": it["link"], "Nguồn báo": it["source"], "Tiêu đề EN": it["title"],
             "Tóm tắt EN": it.get("summary_en", ""), "Story ID": it["story_id"], "Tác giả": it.get("author", ""),
             "Giờ đăng ISO": it.get("published_at", ""), "Thị trường": "UAE", "Quyền nội dung": "metadata_only",
-            "Loại nguồn": "api", "Link suy ra": it.get("link_suy_ra", ""), "Cơ sở giờ": it.get("time_basis", ""),
+            "Loại nguồn": it.get("source_type", "api"), "Link suy ra": it.get("link_suy_ra", ""), "Cơ sở giờ": it.get("time_basis", ""),
             "Liên quan": json.dumps(lq, ensure_ascii=False) if lq else "",
         })
     df = pd.DataFrame(dong)
