@@ -254,7 +254,7 @@ Notes: `PHIEN=sang|chieu` forces the session for test runs; email is sent only w
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q tests/          # 209 tests: PDF, archive, pipeline, UAE sources, de-duplication, filter, workflows…
+python -m pytest -q tests/          # 246 tests: PDF, archive, pipeline, UAE sources, de-duplication, filter, workflows…
 node tests/frontend_test.js         # 97 UI tests (Node.js >= 18)
 python -m tools.soat_du_lieu        # audit the real archive; --nghiem-khac = errors only, exit code 1
 python -m tools.kiem_tra_kho        # archive must stay lean (PDF count, size, daily JSON size)
@@ -343,10 +343,20 @@ an `Archive` button instead of “No PDF”. The order in `don_kho.yml` is **arc
 
 ---
 
-## 5b. UAE sources (Gulf News, Khaleej Times), filtering and de-duplication
+## 5b. UAE sources (Gulf News, Khaleej Times, WAM, Emirates247), filtering and de-duplication
 
-* Declared in `config/news_sources.yaml` (`uae_gulf_news`, `uae_khaleej_times`); adapters in
-  `uae_sources.py`; de-duplication in `dedup.py`.
+* Declared in `config/news_sources.yaml` (`uae_gulf_news`, `uae_khaleej_times`, `uae_wam_latest`,
+  `uae_wam_emirates`, `uae_emirates247_trending`, `uae_emirates247_featured`); adapters in `uae_sources.py`; de-duplication in `dedup.py`.
+* **WAM (Emirates News Agency)** uses two public JSON endpoints (`…GetViewByUrl?url=en/list/latest-news` and
+  `…?url=en/category/emirates-news`). Their structure is known only from screenshots, the article link is
+  *inferred* from `urlSlug`, and WAM's terms of use are **not yet checked** (UNVERIFIED). Emergency off:
+  `NEWS_SOURCES_DISABLED=uae_wam_latest,uae_wam_emirates`.
+* **Emirates247** uses `…/api/trending` and `…/api/featured-articles`. Neither feed carries a description, so the AI
+  summary is based on the headline only (1–2 sentences). `pubDate` of the trending feed has no time zone and is
+  **assumed** to be UAE time (UTC+4); the featured-feed link is built from `permalinkPath` (inferred). Terms of use
+  not yet checked (UNVERIFIED). Emergency off: `NEWS_SOURCES_DISABLED=uae_emirates247_trending,uae_emirates247_featured`.
+* **Summary prompt** for UAE stories lives in `config/prompts/uae_summary.md` (2–3 sentences, no invented facts;
+  1–2 sentences when the source gives only a headline). Edit the file, no code change needed.
 * **Metadata only:** headline, short description (≤ 300 characters), author, publish time, outlet name and a
   link back to the original article. Full text is never stored or shown.
 * **Three-layer de-duplication:** within one run (same id / same URL after tracking parameters are removed /
@@ -701,7 +711,7 @@ không bao giờ gửi thư thật).
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest -q tests/          # 209 test: PDF, kho, quy trình, nguồn UAE, chống trùng, bộ lọc, workflow…
+python -m pytest -q tests/          # 246 test: PDF, kho, quy trình, nguồn UAE, chống trùng, bộ lọc, workflow…
 node tests/frontend_test.js         # 97 test giao diện (cần Node.js >= 18)
 python -m tools.soat_du_lieu        # soát chất lượng kho thật; --nghiem-khac = chỉ báo lỗi, thoát mã 1
 python -m tools.kiem_tra_kho        # kho phải gọn (số file PDF, dung lượng, kích thước JSON ngày)
@@ -789,10 +799,19 @@ trữ` thay cho “Chưa có bản PDF”. Thứ tự trong `don_kho.yml`: **lư
 
 ---
 
-## 5b. Nguồn tin UAE (Gulf News, Khaleej Times), lọc và chống trùng lặp
+## 5b. Nguồn tin UAE (Gulf News, Khaleej Times, WAM, Emirates247), lọc và chống trùng lặp
 
-* Khai báo trong `config/news_sources.yaml` (`uae_gulf_news`, `uae_khaleej_times`); bộ đọc ở `uae_sources.py`;
+* Khai báo trong `config/news_sources.yaml` (`uae_gulf_news`, `uae_khaleej_times`, `uae_wam_latest`, `uae_wam_emirates`, `uae_emirates247_trending`, `uae_emirates247_featured`); bộ đọc ở `uae_sources.py`;
   chống trùng ở `dedup.py`.
+* **WAM (Thông tấn xã Emirates)** dùng hai endpoint JSON công khai (`…GetViewByUrl?url=en/list/latest-news` và
+  `…?url=en/category/emirates-news`). Cấu trúc mới chỉ biết qua ảnh chụp, link bài **suy ra** từ `urlSlug`, điều khoản
+  sử dụng của WAM **chưa kiểm tra** (UNVERIFIED). Tắt khẩn cấp: `NEWS_SOURCES_DISABLED=uae_wam_latest,uae_wam_emirates`.
+* **Emirates247** dùng `…/api/trending` và `…/api/featured-articles`. Hai feed không có đoạn mô tả nên tóm tắt AI chỉ dựa
+  vào tiêu đề (1–2 câu). `pubDate` của feed trending không có múi giờ và được **giả định** là giờ UAE (UTC+4); link của feed
+  featured ghép từ `permalinkPath` (suy ra). Điều khoản sử dụng chưa kiểm tra (UNVERIFIED). Tắt khẩn cấp:
+  `NEWS_SOURCES_DISABLED=uae_emirates247_trending,uae_emirates247_featured`.
+* **Prompt tóm tắt** tin UAE nằm ở `config/prompts/uae_summary.md` (2–3 câu, không bịa; 1–2 câu khi nguồn chỉ có tiêu đề).
+  Chỉnh file này là đủ, không cần sửa code.
 * **Chỉ lưu siêu dữ liệu:** tiêu đề, mô tả ngắn (≤ 300 ký tự), tác giả, giờ đăng, tên báo và link về bài gốc.
   Không bao giờ lưu hay hiển thị toàn văn.
 * **Chống trùng 3 tầng:** trong một lần thu thập (cùng id / cùng URL sau khi bỏ tham số theo dõi / tiêu đề gần
