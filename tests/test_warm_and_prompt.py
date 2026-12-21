@@ -241,9 +241,31 @@ def test_hai_nguon_e247_duoc_bat_dung_endpoint():
 
 
 def test_e247_khu_trung_cheo_hai_feed_theo_ma_tin(tmp_path):
-    giu, loai, tk = us.thu_thap(env={}, http_get=http_e247, nguon=nguon_e247(), lich_su=dedup.LichSu(),
+    # Đây là unit test của adapter/khử trùng, không phải chạy mạng thật.
+    # Tắt cờ robots chỉ trong mock để vẫn kiểm tra được hai payload API.
+    nguon = nguon_e247()
+    for s in nguon:
+        s.params = dict(s.params or {})
+        s.params["api_robots_disallowed"] = False
+    giu, loai, tk = us.thu_thap(env={}, http_get=http_e247, nguon=nguon, lich_su=dedup.LichSu(),
                                 duong_dan_trang_thai=str(tmp_path / "tt.json"), bay_gio=BAY_GIO, in_log=lambda *_: None)
     assert tk["tai_ve"] == 5 and tk["trung_lo"] >= 1, "tin 9007 xuất hiện ở cả hai feed phải chỉ còn một"
     ma = [x["story_id"] for x in giu]
     assert len(ma) == len(set(ma)) and ma.count("e247:9007") <= 1
     assert all(x["source"] == "Emirates247" and x["content_rights"] == "metadata_only" and x["summary_en"] == "" for x in giu)
+
+
+def test_e247_api_bi_robots_khong_duoc_goi(tmp_path):
+    called = []
+
+    def http_khong_duoc(_url):
+        called.append(_url)
+        raise AssertionError("API /api bị robots.txt disallow")
+
+    giu, _loai, tk = us.thu_thap(
+        env={}, http_get=http_khong_duoc, nguon=nguon_e247(), lich_su=dedup.LichSu(),
+        duong_dan_trang_thai=str(tmp_path / "tt.json"), bay_gio=BAY_GIO, in_log=lambda *_: None,
+    )
+    assert called == []
+    assert giu == []
+    assert all(tk["nguon"][s.source_id]["api_skipped"] for s in nguon_e247())

@@ -39,6 +39,10 @@ def kiem_tra_mot_nguon(s: sr.Source, http_get: Optional[us.HttpGet] = None,
     if not sr.duoc_phep_thu_thap(s):
         kq["ket_luan"] = f"NGUỒN {s.trang_thai()}: không gọi mạng khi kiểm tra."
         return kq
+    if us.api_bi_robots_chan(s):
+        kq["api_skipped"] = True
+        kq["ket_luan"] = "BỎ QUA API: robots.txt disallow endpoint này; không gọi mạng API."
+        return kq
     if s.source_type == "google_news":
         # Adapter offline chỉ dành cho test mock tới khi quyền sử dụng feed được xác nhận.
         kq["ket_luan"] = "CHƯA CHẠY LIVE: Google News RSS còn disabled/chưa xác nhận quyền sử dụng."
@@ -100,7 +104,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     else:
         for k in ket_qua:
             print(f"\n== {k['source_id']} ==\n{json.dumps(k, ensure_ascii=False, indent=2)}")
-    return 0 if all(k.get("doc") for k in ket_qua) else 1
+    return 0 if all(k.get("doc") or k.get("api_skipped") for k in ket_qua) else 1
 
 
 if __name__ == "__main__":

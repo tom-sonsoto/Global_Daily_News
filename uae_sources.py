@@ -65,9 +65,15 @@ class TinTho:
     summary: str = ""
     author: str = ""
     published_at: str = ""          # ISO 8601 có múi giờ; rỗng nếu nguồn không cho biết
-    time_basis: str = "published"   # "published" | "updated" (chỉ có giờ cập nhật)
+    time_basis: str = "published"   # "published" | "updated" | "unknown"
     sections: List[str] = field(default_factory=list)
     link_suy_ra: bool = False       # True nếu link được ghép từ slug (chưa kiểm chứng), không phải trường url của nguồn
+    # Một ngày đăng chỉ dùng khi nguồn có trường publication date rõ ràng;
+    # tuyệt đối không suy từ lastmod.  Trường này cho phép giữ ngày mà không
+    # bịa giờ 00:00 cho một metadata chỉ có ngày.
+    published_date: str = ""        # YYYY-MM-DD, time_precision=date
+    time_precision: str = "datetime"  # "datetime" | "date"
+    updated_at: str = ""            # lastmod/update timestamp, không phải ngày đăng
 
 
 # ----------------------------------------------------------------------
@@ -683,6 +689,15 @@ def nguon_bi_tat_khan_cap(env: Optional[Dict[str, str]] = None) -> set:
     return {x.strip() for x in (env.get("NEWS_SOURCES_DISABLED") or "").split(",") if x.strip()}
 
 
+def api_bi_robots_chan(source: sr.Source) -> bool:
+    """True khi registry đánh dấu endpoint API bị robots.txt disallow.
+
+    Metadata sitemap/RSS vẫn có thể được dùng nếu cấu hình cho phép; không bao
+    giờ gọi API chỉ vì source đang enabled.
+    """
+    return bool((source.params or {}).get("api_robots_disallowed", False))
+
+
 def _dem_tin(tin: List[TinTho]) -> int:
     return len(tin)
 
@@ -691,8 +706,15 @@ def _thanh_tin_kho(t: TinTho, source_type: Optional[str] = None) -> Dict[str, An
     """TinTho -> dict kiểu kho (+ các trường cộng thêm). Chưa có bản tóm tắt tiếng Việt."""
     source_type = source_type or ("google_news" if t.source_id == GoogleNewsRssAdapter.source_id else "api")
     category = next((s for s in t.sections if s.strip().lower() not in ("uae", "news")), "") or "UAE"
+    if t.time_precision == "date" and t.published_date:
+        try:
+            hien_thi = datetime.strptime(t.published_date, "%Y-%m-%d").strftime("%d/%m/%Y")
+        except ValueError:
+            hien_thi = ""
+    else:
+        hien_thi = sang_gio_vn(t.published_at)
     it: Dict[str, Any] = {
-        "time": sang_gio_vn(t.published_at),
+        "time": hien_thi,
         "category": category,
         "title": t.title,
         "source": t.source_name,
@@ -707,6 +729,12 @@ def _thanh_tin_kho(t: TinTho, source_type: Optional[str] = None) -> Dict[str, An
         "source_type": source_type,
         "content_rights": "metadata_only",
     }
+    if t.published_date:
+        it["published_date"] = t.published_date
+    if t.time_precision != "datetime":
+        it["time_precision"] = t.time_precision
+    if t.updated_at:
+        it["updated_at"] = t.updated_at
     # Chỉ Google cần source_id nội bộ để chọn filter_policy theo registry;
     # không thay schema/dict của các adapter JSON hiện có.
     if t.source_id == GoogleNewsRssAdapter.source_id:
@@ -808,6 +836,12 @@ def thu_thap(
             continue
         if not sr.duoc_phep_thu_thap(s, env):
             tk["nguon"][s.source_id] = {"trang_thai": s.trang_thai(env)}
+            continue
+        if api_bi_robots_chan(s):
+            tk["nguon"][s.source_id] = {
+                "trang_thai": "ROBOTS_DISALLOWED", "api_skipped": True,
+            }
+            in_log(f"  ⏸️ {s.source_name}: robots.txt disallow API; bỏ qua API.")
             continue
         if lop is GoogleNewsRssAdapter:
             ad = lop(s.api_endpoint, queries=s.queries, params=s.params)

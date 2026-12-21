@@ -61,6 +61,8 @@ sources:
       từ link chuyển tiếp Google. Chỉ bật sau khi rà soát quyền sử dụng và kiểm tra trực tiếp trên môi trường được phép.
   # ---- API JSON công khai của hai báo (người dùng cung cấp ngày 19/12/2026). KHÔNG có tài liệu API chính thức. ----
   # Chỉ lưu siêu dữ liệu + link gốc (xem uae_sources.py). Tắt khẩn cấp: NEWS_SOURCES_DISABLED=uae_gulf_news,uae_khaleej_times
+  # Sitemap/RSS chỉ là nguồn metadata phụ. lastmod KHÔNG được coi là giờ đăng;
+  # daily_date_is_publication phải giữ false cho tới khi có bằng chứng rõ ràng.
   - source_id: uae_gulf_news
     source_name: Gulf News
     country: UAE
@@ -75,7 +77,17 @@ sources:
     rate_limit: "1 yêu cầu/lần chạy"
     reliability_score: null
     attribution_url: "https://gulfnews.com"
-    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
+    params:
+      max_age_hours: 48
+      filter_policy: keep_only
+      verified: false
+      sitemap_verified: false
+      exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]
+      sitemap:
+        index: "https://gulfnews.com/sitemap.xml"
+        daily: "https://gulfnews.com/sitemap/sitemap-daily-{date}.xml"
+        # Chưa chứng minh daily=ngày đăng gốc; lastmod chỉ là cập nhật.
+        daily_date_is_publication: false
     note: >-
       CẤU TRÚC CHƯA XÁC MINH (sandbox không truy cập được; chỉ có ảnh chụp). ĐIỀU KHOẢN: Terms & Conditions của Gulf News
       (Al Nisr Publishing) cấm sao chép/đăng lại nội dung và ghi "non-commercial use only", mọi sử dụng khác cần văn bản
@@ -95,10 +107,20 @@ sources:
     rate_limit: "1 yêu cầu/lần chạy"
     reliability_score: null
     attribution_url: "https://www.khaleejtimes.com"
-    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
+    params:
+      max_age_hours: 48
+      filter_policy: keep_only
+      verified: false
+      sitemap_verified: false
+      exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]
+      sitemap:
+        index: "https://www.khaleejtimes.com/sitemap.xml"
+        daily: "https://www.khaleejtimes.com/sitemap/sitemap-daily-{date}.xml"
+        # Chưa chứng minh daily=ngày đăng gốc; lastmod chỉ là cập nhật.
+        daily_date_is_publication: false
     note: >-
       Cấu trúc đã thấy trong phản hồi mẫu (status/data[]). Link bài = base + slug là SUY RA (phản hồi mẫu không có trường
-      url). ĐIỀU KHOẢN: chưa tìm thấy trang điều khoản sử dụng (chỉ có Privacy Notice) -> CHƯA XÁC MINH; robots.txt chưa kiểm tra.
+      url). ĐIỀU KHOẢN: chưa tìm thấy trang điều khoản sử dụng (chỉ có Privacy Notice) -> CHƯA XÁC MINH; robots.txt đã đọc.
   - {source_id: uae_gov_portal, source_name: UAE Government News, country: UAE, market: UAE, language: en, source_type: website,
      api_endpoint: "", api_key_env: UAE_GOV_API_KEY, enabled: false, priority: 1, polling_interval: "", rate_limit: "",
      reliability_score: null, attribution_url: ""}
@@ -129,12 +151,20 @@ sources:
     rate_limit: "1 yêu cầu/lần chạy"
     reliability_score: null
     attribution_url: "https://www.wam.ae"
-    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
+    params:
+      max_age_hours: 48
+      filter_policy: keep_only
+      verified: false
+      sitemap_verified: false
+      exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]
+      sitemap:
+        index: "https://www.wam.ae/sitemap.xml"
+        monthly: "https://www.wam.ae/sitemap/news/en/{year}/{month}/english.xml"
     note: >-
       CẤU TRÚC CHỈ THẤY QUA ẢNH CHỤP (sandbox không truy cập được wam.ae): sections[].articlesResult.items[]{id, title,
       subTitle, articleDate, badge, shortCode, urlSlug}. Link bài = https://www.wam.ae/en/article/ + urlSlug là SUY RA, chưa mở
       thử. subTitle là đoạn trích bị WAM cắt (~200 ký tự). Mỗi lần chỉ có 20 bài (pageSize=20); chưa biết tham số phân trang
-      nên không phân trang. ĐIỀU KHOẢN/robots.txt: CHƯA XÁC MINH.
+      nên không phân trang. robots.txt đã đọc (Allow: /); ĐIỀU KHOẢN sử dụng vẫn CHƯA XÁC MINH.
   - source_id: uae_wam_emirates
     source_name: WAM
     country: UAE
@@ -152,7 +182,7 @@ sources:
     params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
     note: >-
       Cùng cấu trúc với uae_wam_latest (trong ảnh pageSize=5, tức chỉ 5 bài mỗi lần). Bài trùng giữa hai danh sách WAM được
-      khử trùng theo mã (shortCode) trước khi lưu. ĐIỀU KHOẢN/robots.txt: CHƯA XÁC MINH.
+      khử trùng theo mã (shortCode) trước khi lưu. robots.txt đã đọc (Allow: /); ĐIỀU KHOẢN sử dụng vẫn CHƯA XÁC MINH.
   # ---- Emirates247: hai API JSON công khai do người dùng cung cấp ngày 21/12/2026 (từ ảnh chụp). ----
   # KHÔNG có tài liệu API chính thức; điều khoản sử dụng CHƯA kiểm tra. Hai feed không có đoạn mô tả bài -> chỉ có tiêu đề.
   # Tắt khẩn cấp: NEWS_SOURCES_DISABLED=uae_emirates247_trending,uae_emirates247_featured
@@ -170,9 +200,21 @@ sources:
     rate_limit: "1 yêu cầu/lần chạy"
     reliability_score: null
     attribution_url: "https://www.emirates247.com"
-    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
+    params:
+      max_age_hours: 48
+      filter_policy: keep_only
+      verified: false
+      sitemap_verified: false
+      api_robots_disallowed: true
+      exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]
+      sitemap:
+        index: "https://www.emirates247.com/sitemap.xml"
+        monthly: "https://www.emirates247.com/sitemaps/{year}/{month}/sitemap_0.xml?v=1"
+      rss:
+        - "https://www.emirates247.com/rss/mobile/v2/uae.rss"
+        - "https://www.emirates247.com/rss/mobile/v2/business.rss"
     note: >-
-      Cấu trúc chỉ thấy qua ảnh chụp: posts[]{title, url, image, section, author, pubDate}. pubDate KHÔNG có múi giờ -> coi là giờ UAE (UTC+4), GIẢ ĐỊNH chưa kiểm chứng. Không có mô tả bài. Điều khoản/robots.txt: CHƯA XÁC MINH.
+      Cấu trúc chỉ thấy qua ảnh chụp: posts[]{title, url, image, section, author, pubDate}. pubDate KHÔNG có múi giờ; backfill không suy UTC+4. robots.txt disallow /api: không gọi API trending, chỉ dùng RSS/sitemap được phép. Điều khoản sử dụng vẫn CHƯA XÁC MINH.
   - source_id: uae_emirates247_featured
     source_name: Emirates247
     country: UAE
@@ -187,9 +229,9 @@ sources:
     rate_limit: "1 yêu cầu/lần chạy"
     reliability_score: null
     attribution_url: "https://www.emirates247.com"
-    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
+    params: {max_age_hours: 48, filter_policy: keep_only, verified: false, api_robots_disallowed: true, exclude_sections: [cricket, sport, sports, football, entertainment, lifestyle, celebrity, movies, music, food, fashion, horoscope, travel, tv, bollywood]}
     note: >-
-      Cấu trúc chỉ thấy qua ảnh chụp: articles[]{id, title, permalinkPath, sectionName, subSectionName, publishTime(+04:00), isBreakingNews...}. Link = https://www.emirates247.com/ + permalinkPath là SUY RA (cùng dạng url của feed trending), chưa mở thử. Không có mô tả bài. Điều khoản/robots.txt: CHƯA XÁC MINH.
+      Cấu trúc chỉ thấy qua ảnh chụp: articles[]{id, title, permalinkPath, sectionName, subSectionName, publishTime(+04:00), isBreakingNews...}. robots.txt disallow /api: không gọi API featured-articles. Điều khoản sử dụng vẫn CHƯA XÁC MINH.
   - {source_id: uae_dubai_media_office, source_name: Dubai Media Office, country: UAE, market: UAE, language: en, source_type: website,
      api_endpoint: "", api_key_env: "", enabled: false, priority: 1, polling_interval: "", rate_limit: "", reliability_score: null, attribution_url: ""}
   - {source_id: uae_abu_dhabi_media_office, source_name: Abu Dhabi Media Office, country: UAE, market: UAE, language: en, source_type: website,

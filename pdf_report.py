@@ -415,19 +415,33 @@ def _chon_noi_dung(it, ngon_ngu):
     return {"title": tieu_de, "summary": tom_tat, "source": nguon}
 
 
-def du_lieu_bao_cao(goi, ngon_ngu):
+def du_lieu_bao_cao(goi, ngon_ngu, ed=None):
     """Kho của một ngày -> {date, generated_at, edition, sections[], stats}.
 
     `goi` là nội dung docs/data/YYYY-MM-DD.json. Không sửa đổi `goi`.
+    Khi truyền `ed` (`sang`/`chieu`), chỉ đọc tin thuộc đúng phiên đó; đây là
+    chế độ bắt buộc cho bù lịch sử để PDF không trộn hai phiên.
     """
     if ngon_ngu not in ("vi", "en"):
         raise ValueError(f"Ngôn ngữ không hỗ trợ: {ngon_ngu!r}")
 
     ngay = _s((goi or {}).get("date"))
     editions = (goi or {}).get("editions") or {}
+    if ed is not None and ed not in ("sang", "chieu"):
+        raise ValueError(f"Phiên không hợp lệ: {ed!r}")
+    if ed is not None and editions and ed not in editions:
+        raise ValueError(f"Kho ngày {ngay} không có phiên {ed!r}")
+    if not editions:
+        # File legacy không có editions: suy phiên từ generated_at thật, không
+        # mặc định mọi tin về sang/chieu một cách tùy tiện.
+        from archive import phien_tu_gio
+        phien_cu = phien_tu_gio(_s(goi.get("generated_at", "")))
+        editions = {phien_cu: {"generated_at": _s(goi.get("generated_at", ""))}}
     # Phiên của lần chạy gần nhất (bản chiều nếu có) -> dùng cho nhãn "BẢN TIN ..."
-    phien = "chieu" if "chieu" in editions else ("sang" if "sang" in editions else "sang")
-    gio_tao = _s((editions.get(phien) or {}).get("generated_at")) or _s((goi or {}).get("generated_at"))
+    phien = ed or ("chieu" if "chieu" in editions else ("sang" if "sang" in editions else "sang"))
+    gio_tao = _s((editions.get(phien) or {}).get("generated_at"))
+    if ed is None:
+        gio_tao = gio_tao or _s((goi or {}).get("generated_at"))
 
     cac_muc, bo_qua, tong = [], 0, 0
     for muc in (goi or {}).get("sections", []):
@@ -435,6 +449,17 @@ def du_lieu_bao_cao(goi, ngon_ngu):
         nhom = _s(muc.get("group")) or "Trong nước"
         tin_trong_muc = []
         for it in muc.get("items", []):
+            if ed is not None:
+                tin_ed = _s(it.get("ed"))
+                if not tin_ed:
+                    # Bản ghi rất cũ chỉ có một edition thì kế thừa an toàn;
+                    # nếu file có hai edition mà thiếu nhãn, không đoán.
+                    if len(editions) == 1 and phien in editions:
+                        tin_ed = phien
+                    else:
+                        continue
+                if tin_ed != ed:
+                    continue
             if _s(it.get("category")) in CHUYEN_MUC_CHI_DANG_WEB:
                 continue                      # chuyên mục vốn chỉ dành cho web
             tong += 1
@@ -1407,26 +1432,26 @@ def _ghi_pdf_reportlab(bao_cao, ngon_ngu, duong_dan_ra, ten_file="", gioi_han=4)
     return duong_dan_ra
 
 
-def _ghi_pdf(goi, ngon_ngu, duong_dan_ra, ten_file=""):
+def _ghi_pdf(goi, ngon_ngu, duong_dan_ra, ten_file="", ed=None):
     """Ghi PDF: ưu tiên WeasyPrint, tự chuyển sang ReportLab nếu không có."""
     HTML = _weasyprint()
     if HTML is not None:
-        bao_cao = du_lieu_bao_cao(goi, ngon_ngu)
+        bao_cao = du_lieu_bao_cao(goi, ngon_ngu, ed=ed)
         HTML(string=xay_html(bao_cao, ngon_ngu, kem_bia=True, ten_file=ten_file)).write_pdf(duong_dan_ra)
         return
-    _ghi_pdf_reportlab(du_lieu_bao_cao(goi, ngon_ngu), ngon_ngu, duong_dan_ra, ten_file=ten_file)
+    _ghi_pdf_reportlab(du_lieu_bao_cao(goi, ngon_ngu, ed=ed), ngon_ngu, duong_dan_ra, ten_file=ten_file)
 
 
-def tao_pdf(goi, ngon_ngu, duong_dan_ra, ten_file=""):
+def tao_pdf(goi, ngon_ngu, duong_dan_ra, ten_file="", ed=None):
     """Xuất PDF một ngôn ngữ ('vi' hoặc 'en') từ kho của một ngày.
 
     Trả về dict metadata: ngôn ngữ, số tin in ra, số tin bị bỏ, đường dẫn, số byte.
     """
     if ngon_ngu not in ("vi", "en"):
         raise ValueError(f"tao_pdf() chỉ nhận 'vi' hoặc 'en', nhận được {ngon_ngu!r}")
-    bao_cao = du_lieu_bao_cao(goi, ngon_ngu)
+    bao_cao = du_lieu_bao_cao(goi, ngon_ngu, ed=ed)
     os.makedirs(os.path.dirname(os.path.abspath(duong_dan_ra)) or ".", exist_ok=True)
-    _ghi_pdf(goi, ngon_ngu, duong_dan_ra, ten_file=ten_file)
+    _ghi_pdf(goi, ngon_ngu, duong_dan_ra, ten_file=ten_file, ed=ed)
     return {
         "lang": ngon_ngu,
         "path": duong_dan_ra,
@@ -1439,10 +1464,10 @@ def tao_pdf(goi, ngon_ngu, duong_dan_ra, ten_file=""):
     }
 
 
-def tao_pdf_song_ngu(goi, duong_dan_ra, ten_file=""):
+def tao_pdf_song_ngu(goi, duong_dan_ra, ten_file="", ed=None):
     """Xuất MỘT file PDF song ngữ: phần tiếng Việt trước, phần tiếng Anh sau."""
-    bao_cao_vi = du_lieu_bao_cao(goi, "vi")
-    bao_cao_en = du_lieu_bao_cao(goi, "en")
+    bao_cao_vi = du_lieu_bao_cao(goi, "vi", ed=ed)
+    bao_cao_en = du_lieu_bao_cao(goi, "en", ed=ed)
     # Phần tiếng Anh luôn sang trang mới (mỗi phần có bìa riêng)
     phan_vi = xay_html(bao_cao_vi, "vi", kem_bia=True, ten_file=ten_file)
     phan_en = xay_html(bao_cao_en, "en", kem_bia=True, ten_file=ten_file)
@@ -1486,7 +1511,7 @@ def tao_pdf_song_ngu(goi, duong_dan_ra, ten_file=""):
     }
 
 
-def tao_bo_pdf(goi, ngon_ngu, thu_muc_ra, tien_to=None, thoi_diem=None):
+def tao_bo_pdf(goi, ngon_ngu, thu_muc_ra, tien_to=None, thoi_diem=None, ed=None):
     """Xuất bộ PDF theo ngôn ngữ yêu cầu.
 
     ngon_ngu: 'vi' | 'en' | 'bilingual' (bilingual = 1 file gộp cả hai phần).
@@ -1505,8 +1530,8 @@ def tao_bo_pdf(goi, ngon_ngu, thu_muc_ra, tien_to=None, thoi_diem=None):
         ten = ten_file_pdf(ngon_ngu, thoi_diem)
     duong_dan = os.path.join(thu_muc_ra, ten)
     if ngon_ngu == "bilingual":
-        return [tao_pdf_song_ngu(goi, duong_dan, ten_file=ten)]
-    return [tao_pdf(goi, ngon_ngu, duong_dan, ten_file=ten)]
+        return [tao_pdf_song_ngu(goi, duong_dan, ten_file=ten, ed=ed)]
+    return [tao_pdf(goi, ngon_ngu, duong_dan, ten_file=ten, ed=ed)]
 
 
 # ----------------------------------------------------------------------
