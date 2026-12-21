@@ -738,6 +738,8 @@ def lay_tin_uae():
             "Tóm tắt EN": it.get("summary_en", ""), "Story ID": it["story_id"], "Tác giả": it.get("author", ""),
             "Giờ đăng ISO": it.get("published_at", ""), "Thị trường": "UAE", "Quyền nội dung": "metadata_only",
             "Loại nguồn": it.get("source_type", "api"), "Link suy ra": it.get("link_suy_ra", ""), "Cơ sở giờ": it.get("time_basis", ""),
+            "Giờ cập nhật ISO": it.get("updated_at", ""), "Độ chính xác giờ": it.get("time_precision", "datetime"),
+            "Ngày đăng": it.get("published_date", ""),
             "Liên quan": json.dumps(lq, ensure_ascii=False) if lq else "",
         })
     df = pd.DataFrame(dong)

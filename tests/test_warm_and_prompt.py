@@ -4,6 +4,7 @@
 Fixture WAM dựng từ các trường thấy trên ảnh chụp phản hồi thật của hai endpoint (url, sections[].articlesResult.
 {paging, items[]{id, title, subTitle, slug, articleDate, badge, media, shortCode, urlSlug}}). Ảnh không cho thấy link
 bài, nên test chỉ chứng minh bộ đọc xử lý đúng các dạng đó và ghép link theo urlSlug (đánh dấu SUY RA)."""
+import copy
 import os
 import sys
 from datetime import datetime, timezone
@@ -164,6 +165,7 @@ def test_chia_lo_goi_gemini_va_id_dang_chuoi(monkeypatch, tmp_path):
     """Hơn 15 tin -> nhiều lần gọi; mỗi lô chỉ có id của lô đó; id trả về dạng chuỗi vẫn khớp."""
     items = [{"time": "t", "category": "c", "title": f"T{i}", "source": "WAM", "summary_en": "d", "link": f"https://www.wam.ae/en/article/{i}",
               "story_id": f"wam:{i}", "published_at": ""} for i in range(20)]
+    items[0].update({"updated_at": "2026-12-21T01:00:00+00:00", "published_date": "2026-12-21", "time_precision": "date"})
     import uae_sources
     monkeypatch.setattr(uae_sources, "thu_thap", lambda **k: (items, [], {"nguon": {}, "tai_ve": 20, "qua_cu": 0, "trung_lo": 0,
                                                                           "trung_kho": 0, "bi_loc": 0, "giu": 20}))
@@ -181,6 +183,9 @@ def test_chia_lo_goi_gemini_va_id_dang_chuoi(monkeypatch, tmp_path):
     df = main.lay_tin_uae()
     assert [len(x) for x in cac_lo] == [15, 5] and cac_lo[1][0] == 15
     assert list(df["Tóm tắt AI"]) == [f"Tóm tắt {i}" for i in range(20)]
+    assert df.iloc[0]["Giờ cập nhật ISO"] == "2026-12-21T01:00:00+00:00"
+    assert df.iloc[0]["Ngày đăng"] == "2026-12-21"
+    assert df.iloc[0]["Độ chính xác giờ"] == "date"
 
 
 # ---------- Emirates247 ----------
@@ -210,13 +215,30 @@ def http_e247(url):
     return (200, TRENDING) if "trending" in url else (200, FEATURED)
 
 
-def test_e247_trending_doc_dung_gio_uae_khong_mui_gio_va_url_day_du():
+def test_e247_trending_khong_suy_gio_uae_cho_pubdate_thieu_mui_gio():
     tin, bo = us.Emirates247TrendingAdapter("x").phan_tich(TRENDING)
     assert bo == 0 and len(tin) == 3
     t = tin[0]
     assert t.story_id == "e247:8999" and not t.link_suy_ra and t.summary == ""
-    assert t.published_at == "2026-12-20T04:31:00+00:00", "08:31 giờ UAE (UTC+4) = 04:31 UTC"
+    assert t.published_at == "" and t.time_basis == "unknown"
     assert t.sections == ["Business"] and t.author == "Ahmed El Sherbiny" and t.source_name == "Emirates247"
+
+
+def test_e247_date_only_is_kept_without_inventing_midnight():
+    raw = {"posts": [dict(TRENDING["posts"][0], pubDate="2026-12-01")]}
+    tin, _ = us.Emirates247TrendingAdapter("x").phan_tich(raw)
+    assert tin[0].published_at == ""
+    assert tin[0].published_date == "2026-12-01"
+    assert tin[0].time_basis == "published" and tin[0].time_precision == "date"
+    assert us._thanh_tin_kho(tin[0])["time"] == "01/12/2026"
+
+
+def test_e247_epoch_timestamp_is_not_treated_as_naive():
+    epoch = int(datetime(2026, 12, 1, 6, 0, tzinfo=timezone.utc).timestamp())
+    raw = {"posts": [dict(TRENDING["posts"][0], pubDate=epoch)]}
+    tin, _ = us.Emirates247TrendingAdapter("x").phan_tich(raw)
+    assert tin[0].published_at == "2026-12-01T06:00:00+00:00"
+    assert tin[0].time_basis == "published"
 
 
 def test_e247_featured_ghep_link_tu_permalink_va_doc_muc_phu():
@@ -247,7 +269,14 @@ def test_e247_khu_trung_cheo_hai_feed_theo_ma_tin(tmp_path):
     for s in nguon:
         s.params = dict(s.params or {})
         s.params["api_robots_disallowed"] = False
-    giu, loai, tk = us.thu_thap(env={}, http_get=http_e247, nguon=nguon, lich_su=dedup.LichSu(),
+    trending_co_mui_gio = copy.deepcopy(TRENDING)
+    for post in trending_co_mui_gio["posts"]:
+        post["pubDate"] += "+04:00"
+
+    def http_co_mui_gio(url):
+        return (200, trending_co_mui_gio) if "trending" in url else (200, FEATURED)
+
+    giu, loai, tk = us.thu_thap(env={}, http_get=http_co_mui_gio, nguon=nguon, lich_su=dedup.LichSu(),
                                 duong_dan_trang_thai=str(tmp_path / "tt.json"), bay_gio=BAY_GIO, in_log=lambda *_: None)
     assert tk["tai_ve"] == 5 and tk["trung_lo"] >= 1, "tin 9007 xuất hiện ở cả hai feed phải chỉ còn một"
     ma = [x["story_id"] for x in giu]
@@ -269,3 +298,39 @@ def test_e247_api_bi_robots_khong_duoc_goi(tmp_path):
     assert called == []
     assert giu == []
     assert all(tk["nguon"][s.source_id]["api_skipped"] for s in nguon_e247())
+
+
+def test_e247_api_bi_robots_van_dung_rss_khong_goi_api(tmp_path, monkeypatch):
+    source = next(s for s in nguon_e247() if s.source_id == "uae_emirates247_trending")
+    source.params = dict(source.params or {})
+    source.params.update({"filter_policy": "off", "exclude_sections": [], "max_age_hours": None})
+    source.params["rss"] = source.params["rss"][:1]
+    api_called = []
+    xml_called = []
+
+    def http_api(_url):
+        api_called.append(_url)
+        raise AssertionError("không được gọi API")
+
+    rss = b"""<rss version='2.0'><channel><title>UAE</title>
+      <item><title>Tin UAE co ngay dang</title>
+      <link>https://www.emirates247.com/uae/example/8311</link>
+      <pubDate>Mon, 21 Dec 2026 10:00:00 GMT</pubDate></item>
+      </channel></rss>"""
+
+    def http_xml(url):
+        xml_called.append(url)
+        return 200, rss
+
+    monkeypatch.setattr(us, "http_get_json", http_api)
+    monkeypatch.setattr(us, "http_get_rss", http_xml)
+    giu, _loai, tk = us.thu_thap(
+        env={}, nguon=[source], lich_su=dedup.LichSu(),
+        duong_dan_trang_thai=str(tmp_path / "tt.json"), bay_gio=BAY_GIO, in_log=lambda *_: None,
+    )
+    assert api_called == []
+    assert xml_called == source.params["rss"]
+    assert [x["story_id"] for x in giu] == ["e247:8311"]
+    assert tk["bo_qua_robots"] == 1
+    assert tk["nguon"][source.source_id]["api_skipped"] is True
+    assert tk["nguon"][source.source_id]["doc"] == 1

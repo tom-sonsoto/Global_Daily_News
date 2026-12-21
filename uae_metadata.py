@@ -350,6 +350,9 @@ def giau_metadata(
 
 
 def _co_mui_gio(giatri: Any) -> bool:
+    # Epoch seconds/milliseconds là timestamp tuyệt đối, không phải chuỗi naive.
+    if isinstance(giatri, (int, float)) or re.fullmatch(r"\d{9,14}", str(giatri or "").strip()):
+        return True
     return bool(re.search(r"(?:Z|[+-]\d{2}:?\d{2})$", str(giatri or "").strip(), re.IGNORECASE))
 
 
@@ -389,9 +392,9 @@ def tin_json_de_quy(source: sr.Source, raw: Any) -> List[us.TinTho]:
             tin, _ = ad.phan_tich(payload)
             if source.source_id == "uae_emirates247_trending":
                 raw_gio = _lay_gio_api(b)
-                # Emirates trending pubDate có thể thiếu múi giờ.  Không dùng
-                # giá trị đã được adapter giả định UTC+4 để bù lịch sử.
-                if raw_gio and not _co_mui_gio(raw_gio):
+                # Emirates trending pubDate có thể thiếu múi giờ.  Adapter
+                # không suy UTC+4; lớp bảo vệ này giữ nguyên cho dữ liệu cũ.
+                if raw_gio and not _co_mui_gio(raw_gio) and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(raw_gio).strip()):
                     for t in tin:
                         t.published_at = ""
                         t.time_basis = "unknown"

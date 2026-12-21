@@ -37,7 +37,9 @@ def kho(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "WORKDIR", str(tmp_path))
     monkeypatch.setattr(main, "ngay_xuat_ban", lambda: NGAY)
     monkeypatch.setenv("PHIEN", "sang")
-    monkeypatch.delenv("NEWS_SOURCES_DISABLED", raising=False)
+    # Fixture này chỉ mock Gulf/Khaleej; tắt các nguồn khác để fallback RSS
+    # không âm thầm gọi mạng thật trong test offline.
+    monkeypatch.setenv("NEWS_SOURCES_DISABLED", "uae_wam_latest,uae_wam_emirates,uae_emirates247_trending,uae_emirates247_featured")
     monkeypatch.setattr(uae_sources, "http_get_json", http_gia({"khaleejtimes": (200, KT), "gulfnews": (200, GN)}))
     # Giả lập thời điểm chạy để bài "quá cũ" có nghĩa ổn định
     from datetime import datetime, timezone

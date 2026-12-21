@@ -177,6 +177,42 @@ def test_pipeline_rejects_lastmod_only_sitemap_item(tmp_path, monkeypatch):
     assert tk["thieu_ngay_dang"] == 1
 
 
+def test_pipeline_dem_thieu_tieu_de_va_ngay_dang_doc_lap(tmp_path, monkeypatch):
+    monkeypatch.setattr(live.archive, "DATA_DIR", str(tmp_path / "data"))
+    source = _source("uae_gulf_news")
+    source.params = dict(source.params or {})
+    source.params.update({"filter_policy": "off", "exclude_sections": []})
+    source.params["sitemap"] = {
+        "index": "https://gulfnews.com/sitemap.xml",
+        "daily": "https://gulfnews.com/sitemap/sitemap-daily-{date}.xml",
+    }
+
+    def json_get(_url):
+        return 200, {"items": []}
+
+    index = b"""<sitemapindex xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'>
+      <sitemap><loc>https://gulfnews.com/sitemap/sitemap-daily-2026-12-01.xml</loc></sitemap>
+      </sitemapindex>"""
+    urlset = b"""<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'>
+      <url><loc>https://gulfnews.com/uae/example-1.500767060</loc>
+      <lastmod>2026-12-21T12:39:13+04:00</lastmod></url></urlset>"""
+
+    def xml_get(url):
+        if url == source.params["sitemap"]["index"]:
+            return 200, index
+        if url == "https://gulfnews.com/sitemap/sitemap-daily-2026-12-01.xml":
+            return 200, urlset
+        raise AssertionError("unexpected request: " + url)
+
+    theo_ngay, tk = live.thu_thap_live(
+        "2026-12-01", "2026-12-01", http_get=json_get, http_get_xml=xml_get,
+        nguon=[source], env={}, in_log=lambda _: None,
+    )
+    assert theo_ngay == {}
+    assert tk["thieu_tieu_de"] == 1
+    assert tk["thieu_ngay_dang"] == 1
+
+
 def test_backfill_never_calls_robots_disallowed_emirates_api(tmp_path, monkeypatch):
     monkeypatch.setattr(live.archive, "DATA_DIR", str(tmp_path / "data"))
     source = _source("uae_emirates247_trending")

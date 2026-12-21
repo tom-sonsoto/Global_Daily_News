@@ -379,7 +379,7 @@ class WamEmiratesAdapter(WamAdapter):
 
 
 _RE_MA_CUOI_URL = re.compile(r"/(\d{3,})/?(?:[?#].*)?$")
-MUI_GIO_UAE = "+04:00"        # UAE không dùng giờ mùa hè -> cố định UTC+4
+_RE_NGAY_DANG = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class Emirates247Adapter(Adapter):
@@ -389,7 +389,8 @@ class Emirates247Adapter(Adapter):
                                                                sectionName, subSectionName, publishTime, isBreakingNews, ...}]}
     Cấu trúc CHỈ thấy qua ảnh chụp màn hình người dùng gửi (chưa gọi được từ sandbox). Hai điểm cần biết:
       * Cả hai feed KHÔNG có đoạn mô tả -> `summary` rỗng; tóm tắt tiếng Việt chỉ dựa vào tiêu đề (prompt xử lý trường hợp này).
-      * `pubDate` của feed trending KHÔNG kèm múi giờ (vd. "2026-12-20T08:31:00"): coi là giờ UAE (UTC+4) — GIẢ ĐỊNH chưa kiểm chứng.
+      * `pubDate` của feed trending có thể KHÔNG kèm múi giờ (vd. "2026-12-20T08:31:00").
+        Không tự gán UTC+4 cho giá trị thiếu múi giờ; chỉ chấp nhận ngày đăng khi trường nguồn rõ ràng.
         `publishTime` của feed featured có "+04:00" nên đáng tin hơn.
     Link: feed trending có `url` đầy đủ; feed featured chỉ có `permalinkPath` -> ghép https://www.emirates247.com/ + path
     (SUY RA, cùng dạng với url của feed trending). Mã tin = số cuối đường dẫn (vd. .../9007) để khử trùng chéo hai feed.
@@ -402,12 +403,8 @@ class Emirates247Adapter(Adapter):
 
     @staticmethod
     def _doi_gio(v: Any) -> str:
-        t = str(v or "").strip()
-        if not t:
-            return ""
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?", t):      # không có múi giờ -> giờ UAE
-            t = t.replace(" ", "T") + MUI_GIO_UAE
-        return doi_thoi_gian(t)
+        """Chỉ trả timestamp đã có múi giờ; không suy UTC+4 cho giá trị naive."""
+        return doi_thoi_gian(v)
 
     def phan_tich(self, raw: Any) -> Tuple[List[TinTho], int]:
         if not isinstance(raw, dict):
@@ -430,10 +427,21 @@ class Emirates247Adapter(Adapter):
                 continue
             m = _RE_MA_CUOI_URL.search(link)
             ma = m.group(1) if m else (_lay(b, "id") or link)
-            iso = self._doi_gio(_lay(b, "publishTime", "pubDate", "publishedAt"))
+            raw_gio = _lay(b, "publishTime", "pubDate", "publishedAt")
+            iso = self._doi_gio(raw_gio)
+            ngay_dang = str(raw_gio or "").strip() if _RE_NGAY_DANG.fullmatch(str(raw_gio or "").strip()) else ""
+            if ngay_dang:
+                try:
+                    datetime.strptime(ngay_dang, "%Y-%m-%d")
+                except ValueError:
+                    ngay_dang = ""
+            basis = "published" if iso or ngay_dang else "unknown"
             muc = [str(x) for x in (_lay(b, "sectionName", "section"), _lay(b, "subSectionName")) if x]
-            tin.append(TinTho(self.source_id, self.source_name, f"e247:{ma}", tieu_de, link, "",
-                              lam_sach_van_ban(_lay(b, "author"), 120), iso, "published", muc, suy_ra))
+            tin.append(TinTho(
+                self.source_id, self.source_name, f"e247:{ma}", tieu_de, link, "",
+                lam_sach_van_ban(_lay(b, "author"), 120), iso, basis, muc, suy_ra,
+                published_date=ngay_dang, time_precision="date" if ngay_dang else "datetime",
+            ))
         return tin, bo
 
 
@@ -702,6 +710,24 @@ def _dem_tin(tin: List[TinTho]) -> int:
     return len(tin)
 
 
+def co_ngay_dang_luu(t: TinTho) -> bool:
+    """Kiểm tra ngày đăng có thể dùng trong luồng thu thập thường.
+
+    Luồng thường vẫn chấp nhận trường hợp legacy `time_basis='updated'` có một
+    timestamp hợp lệ.  Ngược lại, backfill lịch sử chỉ chấp nhận `published`.
+    Giá trị naive, rỗng hoặc `unknown` không được biến thành ngày đăng.
+    """
+    if t.time_precision == "date" and t.published_date:
+        try:
+            datetime.strptime(t.published_date, "%Y-%m-%d")
+            return True
+        except (TypeError, ValueError):
+            return False
+    if t.time_basis not in ("published", "updated") or not t.published_at:
+        return False
+    return bool(doi_thoi_gian(t.published_at))
+
+
 def _thanh_tin_kho(t: TinTho, source_type: Optional[str] = None) -> Dict[str, Any]:
     """TinTho -> dict kiểu kho (+ các trường cộng thêm). Chưa có bản tóm tắt tiếng Việt."""
     source_type = source_type or ("google_news" if t.source_id == GoogleNewsRssAdapter.source_id else "api")
@@ -804,6 +830,7 @@ def thu_thap(
     duong_dan_trang_thai: Optional[str] = None,
     bay_gio: Optional[datetime] = None,
     in_log: Callable[[str], None] = print,
+    http_get_xml: Optional[HttpGet] = None,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
     """Thu thập tin từ các nguồn UAE đang ACTIVE. Trả về (tin_giữ_lại, sổ_loại, thống_kê).
 
@@ -817,7 +844,11 @@ def thu_thap(
     bay_gio = bay_gio or datetime.now(timezone.utc)
     ds_nguon = nguon if nguon is not None else sr.tai_nguon()
     tat = nguon_bi_tat_khan_cap(env)
-    tk: Dict[str, Any] = {"nguon": {}, "tai_ve": 0, "qua_cu": 0, "trung_lo": 0, "trung_kho": 0, "bi_loc": 0, "giu": 0}
+    tk: Dict[str, Any] = {
+        "nguon": {}, "tai_ve": 0, "qua_cu": 0, "trung_lo": 0, "trung_kho": 0,
+        "bi_loc": 0, "giu": 0, "thieu_tieu_de": 0, "thieu_ngay_dang": 0,
+        "bo_qua_robots": 0,
+    }
     so_loai: List[Dict[str, Any]] = []
     tho: List[Dict[str, Any]] = []
 
@@ -825,7 +856,35 @@ def thu_thap(
         so_loai.append({"muc": "uae-news", "time": it.get("time", ""), "title": it.get("title", ""),
                         "source": it.get("source", ""), "link": it.get("link", ""), "ly_do": ly_do})
 
-    cac_nguon: List[Tuple[sr.Source, Adapter]] = []
+    def xu_ly_tin(s: sr.Source, tin: List[TinTho]) -> None:
+        """Áp dụng bộ lọc và chỉ giữ tin có metadata ngày đăng hợp lệ."""
+        max_h = (s.params or {}).get("max_age_hours")
+        loai_muc = {str(x).strip().lower() for x in (s.params or {}).get("exclude_sections", []) or []}
+        for t in tin:
+            it = _thanh_tin_kho(t, source_type=s.source_type)
+            if not t.title.strip():
+                tk["thieu_tieu_de"] += 1
+                ghi_loai(it, "thieu_tieu_de")
+                continue
+            if not co_ngay_dang_luu(t):
+                tk["thieu_ngay_dang"] += 1
+                ghi_loai(it, "thieu_ngay_dang")
+                continue
+            # Tầng 0 (theo chuyên mục do chính báo gán): bỏ thể thao/giải trí/lối sống trước mọi xử lý khác
+            trung_muc = next((x for x in t.sections if x.strip().lower() in loai_muc), "")
+            if trung_muc:
+                tk["bi_loc"] += 1
+                ghi_loai(it, f"loai_muc_nguon:{trung_muc}")
+                continue
+            # Google RSS đôi khi chỉ có updated; vẫn áp dụng cửa sổ tuổi để tránh giữ tin cũ.
+            if (t.time_basis == "published" or s.source_type == "google_news") and dedup.qua_cu(t.published_at, max_h, bay_gio):
+                tk["qua_cu"] += 1
+                ghi_loai(it, "qua_cu")
+                continue
+            tho.append(it)
+
+    # `None` nghĩa là nguồn chỉ có metadata RSS/sitemap; API đã bị robots chặn.
+    cac_nguon: List[Tuple[sr.Source, Optional[Adapter]]] = []
     for s in ds_nguon:
         lop = ADAPTERS.get(s.source_id)
         if lop is None:
@@ -839,9 +898,13 @@ def thu_thap(
             continue
         if api_bi_robots_chan(s):
             tk["nguon"][s.source_id] = {
-                "trang_thai": "ROBOTS_DISALLOWED", "api_skipped": True,
+                "trang_thai": "ROBOTS_DISALLOWED", "api_skipped": True, "doc": 0,
             }
-            in_log(f"  ⏸️ {s.source_name}: robots.txt disallow API; bỏ qua API.")
+            tk["bo_qua_robots"] += 1
+            # Không gọi API, nhưng vẫn cho phép RSS được publisher công bố.
+            # Sitemap chỉ dùng ở backfill vì không có khoảng ngày ở luồng thường.
+            cac_nguon.append((s, None))
+            in_log(f"  ⏸️ {s.source_name}: robots.txt disallow API; chỉ đọc RSS được phép.")
             continue
         if lop is GoogleNewsRssAdapter:
             ad = lop(s.api_endpoint, queries=s.queries, params=s.params)
@@ -849,8 +912,41 @@ def thu_thap(
             ad = lop(s.api_endpoint)
         cac_nguon.append((s, ad))
 
+    # Với lời gọi production (không inject API mock), RSS mặc định dùng HTTP
+    # layer riêng.  Khi inject API mock mà không inject XML mock, ta không âm
+    # thầm gọi mạng thật trong test; caller có thể truyền http_get_xml rõ ràng.
+    if http_get_xml is None and http_get_mo is None:
+        http_get_xml = http_get_rss
+
     for s, ad in cac_nguon:
-        tt: Dict[str, Any] = {"trang_thai": sr.ACTIVE}
+        if ad is None:
+            tt = tk["nguon"].setdefault(s.source_id, {
+                "trang_thai": "ROBOTS_DISALLOWED", "api_skipped": True, "doc": 0,
+            })
+            tin: List[TinTho] = []
+            rss_urls = list((s.params or {}).get("rss") or [])
+            if http_get_xml is not None and rss_urls:
+                try:
+                    # Import lazy để uae_metadata có thể dùng TinTho/HTTP của
+                    # uae_sources mà không tạo vòng import lúc tải module.
+                    from uae_metadata import thu_thap_rss
+                    tin, st = thu_thap_rss(s, http_get_xml, in_log=in_log)
+                    tt.update(
+                        doc=len(tin), rss=st, bo_qua_thieu_truong=st.get("bo_qua", 0),
+                        link_suy_ra=sum(1 for x in tin if x.link_suy_ra), so_feed=len(st.get("urls") or []),
+                    )
+                    if st.get("loi"):
+                        tt["canh_bao"] = [f"{x.get('url')}: {x.get('loi')}" for x in st["loi"]]
+                except Exception as e:  # noqa: BLE001 - một feed lỗi không chặn nguồn khác
+                    tt["loi"] = str(e)[:300]
+                    in_log(f"  ❌ {s.source_name} RSS: {e}")
+            else:
+                tt["metadata_skipped"] = "không có RSS cấu hình" if not rss_urls else "chưa có http_get_xml"
+            tk["tai_ve"] += len(tin)
+            xu_ly_tin(s, tin)
+            continue
+
+        tt = {"trang_thai": sr.ACTIVE}
         tk["nguon"][s.source_id] = tt
         fetcher = http_get_mo or (http_get_rss if isinstance(ad, GoogleNewsRssAdapter) else http_get_json)
         try:
@@ -874,22 +970,7 @@ def thu_thap(
             tt["canh_bao"] = canh_bao
             in_log(f"  ⚠️ {s.source_name}: {len(canh_bao)} feed/cảnh báo; đang giữ các bài đọc được.")
         tk["tai_ve"] += len(tin)
-        max_h = (s.params or {}).get("max_age_hours")
-        loai_muc = {str(x).strip().lower() for x in (s.params or {}).get("exclude_sections", []) or []}
-        for t in tin:
-            it = _thanh_tin_kho(t, source_type=s.source_type)
-            # Tầng 0 (theo chuyên mục do chính báo gán): bỏ thể thao/giải trí/lối sống trước mọi xử lý khác
-            trung_muc = next((x for x in t.sections if x.strip().lower() in loai_muc), "")
-            if trung_muc:
-                tk["bi_loc"] += 1
-                ghi_loai(it, f"loai_muc_nguon:{trung_muc}")
-                continue
-            # Google RSS đôi khi chỉ có updated; vẫn áp dụng cửa sổ tuổi để tránh giữ tin cũ.
-            if (t.time_basis == "published" or s.source_type == "google_news") and dedup.qua_cu(t.published_at, max_h, bay_gio):
-                tk["qua_cu"] += 1
-                ghi_loai(it, "qua_cu")
-                continue
-            tho.append(it)
+        xu_ly_tin(s, tin)
 
     # 1) Khử trùng trong lần thu thập (Gulf News vs Khaleej Times, trùng id/URL)
     giu, bo_lo = dedup.khu_trung_trong_lo(tho)

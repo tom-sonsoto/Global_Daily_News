@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -185,7 +186,9 @@ def _doc_gulf(
 
 
 def _co_mui_gio(giatri: Any) -> bool:
-    import re
+    # Epoch seconds/milliseconds là timestamp tuyệt đối, không phải chuỗi naive.
+    if isinstance(giatri, (int, float)) or re.fullmatch(r"\d{9,14}", str(giatri or "").strip()):
+        return True
     t = str(giatri or "").strip()
     return bool(re.search(r"(?:Z|[+-]\d{2}:?\d{2})$", t, re.IGNORECASE))
 
@@ -211,10 +214,12 @@ def _doc_mot_nguon(
             for b in ds:
                 tin, bo_moi = ad.phan_tich({"posts": [b]})
                 bo += bo_moi
-                raw_gio = b.get("pubDate") or b.get("publishTime") or b.get("publishedAt") if isinstance(b, dict) else None
+                raw_gio = (b.get("pubDate") or b.get("publishTime") or b.get("publishedAt")) if isinstance(b, dict) else None
                 for t in tin:
-                    if not _co_mui_gio(raw_gio):
-                        t.time_basis = "updated"
+                    if raw_gio and not _co_mui_gio(raw_gio) and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(raw_gio).strip()):
+                        # Không biến giá trị naive thành giờ cập nhật/giờ đăng.
+                        t.published_at = ""
+                        t.time_basis = "unknown"
                     tin_tat_ca.append(t)
             return tin_tat_ca, {"trang": 1, "muc": len(ds), "bo_qua": bo, "khong_du_mui_gio": True}
     tin, bo = ad.phan_tich(raw)
@@ -258,9 +263,9 @@ def thu_thap_live(
         chinh_sach = (source.params or {}).get("filter_policy", "keep_only")
         for t in tin:
             tk["doc"] += 1
-            if not (t.title or "").strip():
+            co_tieu_de = bool((t.title or "").strip())
+            if not co_tieu_de:
                 tk["thieu_tieu_de"] += 1
-                continue
             if t.time_precision == "date" and t.published_date:
                 # Only an explicit publication-date field reaches this branch;
                 # lastmod/sitemap discovery dates never do so by default.
@@ -274,6 +279,8 @@ def thu_thap_live(
                 ngay = None
             if ngay is None:
                 tk["thieu_ngay_dang"] += 1
+                continue
+            if not co_tieu_de:
                 continue
             if ngay_duoc_phep is not None:
                 if ngay.isoformat() not in ngay_duoc_phep:
