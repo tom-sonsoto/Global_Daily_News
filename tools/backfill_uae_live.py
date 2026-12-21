@@ -1,0 +1,586 @@
+# -*- coding: utf-8 -*-
+"""Backfill tin UAE thật theo ngày, chỉ chạy khi có xác nhận quyền sử dụng nguồn.
+
+Công cụ dùng các adapter/source registry hiện có, KHÔNG dùng và KHÔNG bật
+`uae_google_news`. Chỉ lưu metadata + link gốc; không lưu toàn văn bài báo.
+
+Chế độ `--dry-run` gọi nguồn thật nhưng không gọi AI và không ghi kho/PDF.
+Chế độ ghi kho dùng `archive.luu_ban_tin(..., df_uae=...)` để giữ tin cũ.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+GOC = Path(__file__).resolve().parents[1]
+if str(GOC) not in sys.path:
+    sys.path.insert(0, str(GOC))
+
+import archive  # noqa: E402
+import dedup  # noqa: E402
+import source_registry as sr  # noqa: E402
+import uae_sources as us  # noqa: E402
+from signal_filter import phan_loai, tai_cau_hinh  # noqa: E402
+
+MUI_GIO_VN = ZoneInfo("Asia/Ho_Chi_Minh")
+GOOGLE_NEWS_ID = "uae_google_news"
+GULF_NEWS_ID = "uae_gulf_news"
+EMIRATES_TRENDING_ID = "uae_emirates247_trending"
+HttpGet = Callable[[str], Tuple[int, Any]]
+GoiGemini = Callable[[str], Any]
+Log = Callable[[str], None]
+
+
+def _ngay(giatri: str) -> Any:
+    return datetime.strptime(giatri, "%Y-%m-%d").date()
+
+
+def _ngay_vn(iso: str) -> Any:
+    if not iso:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(iso).strip().replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            return None
+        return dt.astimezone(MUI_GIO_VN).date()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _cac_ngay(tu_ngay: Any, den_ngay: Any) -> List[str]:
+    if tu_ngay > den_ngay:
+        raise ValueError("tu_ngay phải nhỏ hơn hoặc bằng den_ngay")
+    return [(tu_ngay + timedelta(days=i)).isoformat() for i in range((den_ngay - tu_ngay).days + 1)]
+
+
+def _url_phan_trang(endpoint: str, offset: int, limit: int = 100) -> str:
+    if offset < 0 or not 1 <= limit <= 100:
+        raise ValueError("offset/limit không hợp lệ")
+    p = urlsplit(endpoint)
+    q = dict(parse_qsl(p.query, keep_blank_values=True))
+    q.update({"limit": str(limit), "offset": str(offset)})
+    return urlunsplit((p.scheme, p.netloc, p.path, urlencode(q), p.fragment))
+
+
+def _raw_items(raw: Any) -> List[Any]:
+    if not isinstance(raw, dict):
+        return []
+    ds = raw.get("items")
+    if isinstance(ds, list):
+        return ds
+    collection = raw.get("collection")
+    if isinstance(collection, dict) and isinstance(collection.get("items"), list):
+        return collection["items"]
+    return []
+
+
+def _dau_trang(raw_items: List[Any]) -> str:
+    ma = []
+    for x in raw_items[:2] + raw_items[-2:]:
+        story = x.get("story") if isinstance(x, dict) and isinstance(x.get("story"), dict) else x
+        if isinstance(story, dict):
+            ma.append(str(story.get("id") or story.get("story-content-id") or story.get("slug") or ""))
+    return "|".join(ma)
+
+
+def _nguon_live(env: Dict[str, str]) -> List[sr.Source]:
+    """Chỉ chọn nguồn UAE ACTIVE hiện có; tuyệt đối không chọn Google News."""
+    tat = us.nguon_bi_tat_khan_cap(env)
+    ket_qua = []
+    for s in sr.tai_nguon():
+        if s.market != "UAE" or s.source_id not in us.ADAPTERS:
+            continue
+        if s.source_id == GOOGLE_NEWS_ID or s.source_type == "google_news" or s.source_id in tat:
+            continue
+        if sr.duoc_phep_thu_thap(s, env):
+            ket_qua.append(s)
+    return ket_qua
+
+
+def _doc_gulf_trang(ad: us.GulfNewsAdapter, raw: Any) -> Tuple[List[us.TinTho], int]:
+    """Đọc Gulf nhưng chỉ nhận first-published-at/published-at làm ngày đăng.
+
+    Adapter chung có fallback `updated-at`; backfill lịch sử không được dùng
+    fallback đó vì sẽ gán nhầm ngày đăng.
+    """
+    ket_qua: List[us.TinTho] = []
+    bo = 0
+    for ph in _raw_items(raw):
+        story = ph.get("story") if isinstance(ph, dict) and isinstance(ph.get("story"), dict) else ph
+        tin, bo_moi = ad.phan_tich({"items": [ph]})
+        bo += bo_moi
+        raw_gio = None
+        if isinstance(story, dict):
+            raw_gio = story.get("first-published-at") or story.get("published-at")
+        iso = us.doi_thoi_gian(raw_gio)
+        for t in tin:
+            if iso:
+                t.published_at = iso
+                t.time_basis = "published"
+            else:
+                # Không dùng updated-at/last-published-at để suy ra ngày đăng.
+                t.published_at = ""
+                t.time_basis = "updated"
+            ket_qua.append(t)
+    return ket_qua, bo
+
+
+def _doc_gulf(
+    source: sr.Source,
+    http_get: HttpGet,
+    so_trang_toi_da: int,
+    in_log: Log,
+) -> Tuple[List[us.TinTho], Dict[str, Any]]:
+    ad = us.GulfNewsAdapter(source.api_endpoint)
+    ket_qua: List[us.TinTho] = []
+    da_thay = set()
+    tk: Dict[str, Any] = {"trang": 0, "muc": 0, "bo_qua": 0, "dung_vi_trang_lap": False}
+    for so_trang in range(so_trang_toi_da):
+        offset = so_trang * 100
+        url = _url_phan_trang(source.api_endpoint, offset, 100)
+        ma_http, raw = http_get(url)
+        if ma_http != 200:
+            raise us.NguonLoi("http", f"HTTP {ma_http} tại offset={offset}; không thử lách")
+        raw_items = _raw_items(raw)
+        if not raw_items:
+            in_log(f"  -> {source.source_id}: hết trang tại offset={offset}.")
+            break
+        dau = _dau_trang(raw_items)
+        if dau and dau in da_thay:
+            tk["dung_vi_trang_lap"] = True
+            in_log(f"  ⚠️ {source.source_id}: trang lặp tại offset={offset}; dừng.")
+            break
+        da_thay.add(dau)
+        tin, bo = _doc_gulf_trang(ad, raw)
+        ket_qua.extend(tin)
+        tk["trang"] += 1
+        tk["muc"] += len(raw_items)
+        tk["bo_qua"] += bo
+        in_log(f"  -> {source.source_id}: trang {so_trang + 1}, offset={offset}, "
+               f"{len(raw_items)} mục/{len(tin)} tin hợp lệ.")
+        if len(raw_items) < 100:
+            break
+        time.sleep(0.35)
+    return ket_qua, tk
+
+
+def _co_mui_gio(giatri: Any) -> bool:
+    import re
+    t = str(giatri or "").strip()
+    return bool(re.search(r"(?:Z|[+-]\d{2}:?\d{2})$", t, re.IGNORECASE))
+
+
+def _doc_mot_nguon(source: sr.Source, http_get: HttpGet) -> Tuple[List[us.TinTho], Dict[str, Any]]:
+    ad = us.ADAPTERS[source.source_id](source.api_endpoint)
+    ma_http, raw = http_get(source.api_endpoint)
+    if ma_http != 200:
+        raise us.NguonLoi("http", f"HTTP {ma_http}; không thử lách")
+    if raw is None:
+        raise us.NguonLoi("json", "phản hồi không phải JSON")
+    # pubDate của Emirates trending không có múi giờ; không suy ra lịch sử
+    # từ giả định giờ UAE khi cần backfill chính xác.
+    if source.source_id == EMIRATES_TRENDING_ID:
+        ds = raw.get("posts") if isinstance(raw, dict) else None
+        if isinstance(ds, list):
+            tin_tat_ca: List[us.TinTho] = []
+            bo = 0
+            for b in ds:
+                tin, bo_moi = ad.phan_tich({"posts": [b]})
+                bo += bo_moi
+                raw_gio = b.get("pubDate") or b.get("publishTime") or b.get("publishedAt") if isinstance(b, dict) else None
+                for t in tin:
+                    if not _co_mui_gio(raw_gio):
+                        t.time_basis = "updated"
+                    tin_tat_ca.append(t)
+            return tin_tat_ca, {"trang": 1, "muc": len(ds), "bo_qua": bo, "khong_du_mui_gio": True}
+    tin, bo = ad.phan_tich(raw)
+    return tin, {"trang": 1, "muc": len(tin) + bo, "bo_qua": bo, "pagination": "chua_xac_minh"}
+
+
+def thu_thap_live(
+    tu_ngay: str,
+    den_ngay: str,
+    http_get: Optional[HttpGet] = None,
+    nguon: Optional[List[sr.Source]] = None,
+    env: Optional[Dict[str, str]] = None,
+    so_trang_toi_da: int = 12,
+    in_log: Log = print,
+    ngay_duoc_phep: Optional[set] = None,
+) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, Any]]:
+    """Thu thập live, lọc đúng tập ngày VN và chỉ giữ ngày đăng hợp lệ."""
+    bat_dau, ket_thuc = _ngay(tu_ngay), _ngay(den_ngay)
+    _cac_ngay(bat_dau, ket_thuc)
+    if so_trang_toi_da < 1:
+        raise ValueError("so_trang_toi_da phải >= 1")
+    http_get = http_get or us.http_get_json
+    env = dict(os.environ) if env is None else dict(env)
+    ds_nguon = _nguon_live(env) if nguon is None else nguon
+    cfg = tai_cau_hinh()
+    ung_vien: List[Dict[str, Any]] = []
+    tk: Dict[str, Any] = {
+        "nguon": {}, "loi_nguon": [], "doc": 0, "thieu_ngay_dang": 0,
+        "ngoai_khoang": 0, "loai_muc": 0, "bi_loc": 0, "trung_lo": 0,
+    }
+    for s in ds_nguon:
+        if s.source_id == GOOGLE_NEWS_ID or s.source_type == "google_news":
+            continue
+        try:
+            if s.source_id == GULF_NEWS_ID:
+                tin, tk_nguon = _doc_gulf(s, http_get, so_trang_toi_da, in_log)
+            else:
+                tin, tk_nguon = _doc_mot_nguon(s, http_get)
+        except Exception as e:
+            tk["loi_nguon"].append({"source_id": s.source_id, "loi": str(e)[:300]})
+            in_log(f"  ❌ {s.source_name}: {e}")
+            continue
+        tk["nguon"][s.source_id] = dict(tk_nguon, doc=len(tin))
+        loai_muc = {str(x).strip().lower() for x in (s.params or {}).get("exclude_sections", []) or []}
+        chinh_sach = (s.params or {}).get("filter_policy", "keep_only")
+        for t in tin:
+            tk["doc"] += 1
+            if t.time_basis != "published" or not t.published_at:
+                tk["thieu_ngay_dang"] += 1
+                continue
+            ngay = _ngay_vn(t.published_at)
+            if ngay is None:
+                tk["thieu_ngay_dang"] += 1
+                continue
+            if ngay_duoc_phep is not None:
+                if ngay.isoformat() not in ngay_duoc_phep:
+                    tk["ngoai_khoang"] += 1
+                    continue
+            elif not (bat_dau <= ngay <= ket_thuc):
+                tk["ngoai_khoang"] += 1
+                continue
+            trung_muc = next((x for x in t.sections if x.strip().lower() in loai_muc), "")
+            if trung_muc:
+                tk["loai_muc"] += 1
+                continue
+            it = us._thanh_tin_kho(t, source_type=s.source_type)
+            it["_source_id"] = s.source_id
+            try:
+                danh_gia = phan_loai(it, cfg)
+            except Exception as e:
+                in_log(f"  ⚠️ Không phân loại được {it.get('title', '')[:80]!r}: {e}")
+                danh_gia = {"decision": "review", "reason": "loi_bo_loc", "lane": None}
+            giu = chinh_sach == "off" or danh_gia.get("decision") == "keep" or (
+                chinh_sach == "keep_and_review" and danh_gia.get("decision") == "review"
+            )
+            if not giu:
+                tk["bi_loc"] += 1
+                continue
+            it["loc"] = danh_gia.get("decision", "review")
+            it["loc_ly_do"] = danh_gia.get("reason", "")
+            if danh_gia.get("lane"):
+                it["lane"] = danh_gia["lane"]
+            ung_vien.append(it)
+
+    giu, bo = dedup.khu_trung_trong_lo(ung_vien)
+    tk["trung_lo"] = len(bo)
+    # Chỉ loại trùng chính xác với kho; không dùng độ giống tiêu đề để xóa
+    # các bài khác nhau nhưng có tiêu đề gần nhau.
+    ls = dedup.doc_lich_su(so_ngay=100000, thu_muc=archive.DATA_DIR)
+    theo_ngay: Dict[str, List[Dict[str, Any]]] = {}
+    for it in giu:
+        h = dedup.ho_so(it)
+        if (h["story_id"] and h["story_id"] in ls.theo_story) or (
+            h["canonical"] and h["canonical"] in ls.theo_canon
+        ):
+            tk["trung_kho"] = tk.get("trung_kho", 0) + 1
+            continue
+        ngay = _ngay_vn(it.get("published_at", ""))
+        if ngay is not None:
+            theo_ngay.setdefault(ngay.isoformat(), []).append(it)
+    for ds in theo_ngay.values():
+        ds.sort(key=lambda x: x.get("published_at") or "", reverse=True)
+    return theo_ngay, tk
+
+
+def _xay_prompt_tom_tat(items: List[Dict[str, Any]]) -> str:
+    duong_dan = GOC / "config" / "prompts" / "uae_summary.md"
+    try:
+        prompt = duong_dan.read_text(encoding="utf-8")
+    except OSError:
+        prompt = ""
+    if "{{DANH_SACH_TIN}}" in prompt and '"ket_qua"' in prompt and "tom_tat_vn" in prompt:
+        khoi = []
+        for i, it in enumerate(items):
+            khoi.append(
+                f"ID: {i}\nTitle: {it.get('title') or ''}\n"
+                f"Description: {it.get('summary_en') or '(trống)'}\n"
+                f"Source: {it.get('source') or ''}\nPublished: {it.get('published_at') or ''}\n"
+            )
+        return prompt.replace("{{DANH_SACH_TIN}}", "\n".join(khoi))
+    from tom_tat_lai import _xay_prompt
+    return _xay_prompt(list(enumerate(items)))
+
+
+def _tom_tat_ai(items: List[Dict[str, Any]], goi_gemini: Optional[GoiGemini], in_log: Log) -> int:
+    if goi_gemini is None:
+        for it in items:
+            it["tt_loi"] = 1
+        return 0
+    da_lam = 0
+    for bat_dau in range(0, len(items), 15):
+        lo = items[bat_dau:bat_dau + 15]
+        try:
+            kq = goi_gemini(_xay_prompt_tom_tat(lo))
+        except Exception as e:
+            in_log(f"  ⚠️ Lỗi Gemini khi tóm tắt UAE: {e}")
+            kq = None
+        if not isinstance(kq, dict) or not isinstance(kq.get("ket_qua"), list):
+            for it in lo:
+                it["tt_loi"] = 1
+            continue
+        for r in kq["ket_qua"]:
+            if not isinstance(r, dict):
+                continue
+            try:
+                i = int(r.get("id", r.get("ID")))
+            except (TypeError, ValueError):
+                continue
+            if not 0 <= i < len(lo):
+                continue
+            tt = r.get("tom_tat_vn") or r.get("tom_tat") or r.get("tóm_tắt") or ""
+            if isinstance(tt, str) and tt.strip():
+                lo[i]["summary"] = tt.strip()
+                lo[i].pop("tt_loi", None)
+                da_lam += 1
+        for it in lo:
+            if not (it.get("summary") or "").strip():
+                it["tt_loi"] = 1
+    return da_lam
+
+
+def _dong_uae(it: Dict[str, Any]) -> Dict[str, Any]:
+    lien_quan = {}
+    if it.get("related_articles"):
+        lien_quan["articles"] = it["related_articles"]
+    if it.get("related_ids"):
+        lien_quan["ids"] = it["related_ids"]
+    return {
+        "Thời gian": it.get("time", ""),
+        "Chuyên mục": it.get("category", ""),
+        "Tiêu đề": it.get("title", ""),
+        "Tóm tắt AI": it.get("summary") or "Lỗi xử lý AI đa ngôn ngữ.",
+        "Link": it.get("link", ""),
+        "Nguồn báo": it.get("source", ""),
+        "Tiêu đề EN": it.get("title_en", it.get("title", "")),
+        "Tóm tắt EN": it.get("summary_en", ""),
+        "Story ID": it.get("story_id", ""),
+        "Tác giả": it.get("author", ""),
+        "Giờ đăng ISO": it.get("published_at", ""),
+        "Thị trường": "UAE",
+        "Quyền nội dung": it.get("content_rights", "metadata_only"),
+        "Loại nguồn": it.get("source_type", "api"),
+        "Link suy ra": "1" if it.get("link_suy_ra") else "",
+        "Cơ sở giờ": it.get("time_basis", "published"),
+        "Liên quan": json.dumps(lien_quan, ensure_ascii=False) if lien_quan else "",
+    }
+
+
+def _goi_gemini_mac_dinh() -> Optional[GoiGemini]:
+    if not os.environ.get("GEMINI_API_KEY"):
+        return None
+    from main import goi_gemini
+    return goi_gemini
+
+
+def _phien_cho_ngay(ngay: str) -> str:
+    goi = archive._doc_json(os.path.join(archive.DATA_DIR, f"{ngay}.json"), None)
+    editions = (goi or {}).get("editions") or {}
+    return "chieu" if "chieu" in editions or not editions else "sang"
+
+
+def _dem_tin_ngay(ngay: str) -> int:
+    goi = archive._doc_json(os.path.join(archive.DATA_DIR, f"{ngay}.json"), None)
+    return sum(len(m.get("items", []) or []) for m in (goi or {}).get("sections", []) or [])
+
+
+def _gio_hien_thi_cho_ngay(ngay: str) -> str:
+    bây_gio = datetime.now(MUI_GIO_VN)
+    return bây_gio.strftime("%H:%M") + f" ngày {datetime.strptime(ngay, '%Y-%m-%d').strftime('%d/%m/%Y')}"
+
+
+def _xuat_pdf_cho_ngay(ngay: str, in_log: Log) -> int:
+    """Dựng PDF cho phiên chieu (hoặc sang nếu ngày chỉ có sang)."""
+    from pdf_report import tao_pdf, tao_pdf_song_ngu
+    goi = archive._doc_json(os.path.join(archive.DATA_DIR, f"{ngay}.json"), None)
+    if not goi:
+        return 0
+    ed = _phien_cho_ngay(ngay)
+    so = 0
+    for lang in ("vi", "en", "bilingual"):
+        duong_dan = archive._file_pdf(ngay, ed, lang)
+        try:
+            if lang == "bilingual":
+                tao_pdf_song_ngu(goi, duong_dan, ten_file=os.path.basename(duong_dan))
+            else:
+                tao_pdf(goi, lang, duong_dan, ten_file=os.path.basename(duong_dan))
+            so += 1
+            in_log(f"  ✅ PDF {os.path.basename(duong_dan)}")
+        except Exception as e:
+            in_log(f"  ❌ PDF {os.path.basename(duong_dan)}: {e}")
+    return so
+
+
+def _bao_cao(tk: Dict[str, Any]) -> Dict[str, Any]:
+    theo_ngay = tk.get("theo_ngay", {})
+    return {
+        "che_do": tk.get("che_do"),
+        "ngay_cap_nhat": tk.get("ngay_cap_nhat"),
+        "tu_ngay": tk.get("tu_ngay"),
+        "den_ngay": tk.get("den_ngay"),
+        "nguon": tk.get("nguon", {}),
+        "loi_nguon": tk.get("loi_nguon", []),
+        "doc": tk.get("doc", 0),
+        "thieu_ngay_dang": tk.get("thieu_ngay_dang", 0),
+        "ngoai_khoang": tk.get("ngoai_khoang", 0),
+        "loai_muc": tk.get("loai_muc", 0),
+        "bi_loc": tk.get("bi_loc", 0),
+        "trung_lo": tk.get("trung_lo", 0),
+        "trung_kho": tk.get("trung_kho", 0),
+        "ung_dung": tk.get("ung_dung", 0),
+        "da_them": tk.get("da_them", 0),
+        "ngay_thay_doi": tk.get("ngay_thay_doi", []),
+        "ngay_thieu": tk.get("ngay_thieu", []),
+        "pdf_da_tao": tk.get("pdf_da_tao", 0),
+        "loi_pdf": tk.get("loi_pdf", []),
+        "ngay": {
+            d: {"so_tin": len(ds), "mau": [
+                {"title": x.get("title", ""), "published_at": x.get("published_at", ""),
+                 "source": x.get("source", "")} for x in ds[:3]
+            ]} for d, ds in sorted(theo_ngay.items())
+        },
+    }
+
+
+def chay_live(
+    ngay_cap_nhat: str,
+    tu_ngay: str = "",
+    den_ngay: str = "",
+    dry_run: bool = False,
+    toi_da_moi_ngay: int = 0,
+    so_trang_toi_da: int = 12,
+    http_get: Optional[HttpGet] = None,
+    goi_gemini: Optional[GoiGemini] = None,
+    nguon: Optional[List[sr.Source]] = None,
+    env: Optional[Dict[str, str]] = None,
+    lich_su: Optional[dedup.LichSu] = None,
+    in_log: Log = print,
+) -> Dict[str, Any]:
+    """Chạy backfill thật; dry_run chỉ đọc nguồn và in báo cáo."""
+    hom_nay = _ngay(ngay_cap_nhat)
+    tu = _ngay(tu_ngay) if tu_ngay else hom_nay
+    den = _ngay(den_ngay) if den_ngay else tu
+    _cac_ngay(tu, den)
+    if toi_da_moi_ngay < 0:
+        raise ValueError("toi_da_moi_ngay phải >= 0")
+    cac_ngay = sorted(set(_cac_ngay(tu, den) + [hom_nay.isoformat()]))
+    loc_tu, loc_den = min(tu, hom_nay), max(den, hom_nay)
+    # Lọc theo khoảng bao rồi chỉ giữ đúng tập ngày được yêu cầu.
+    theo_ngay, tk = thu_thap_live(
+        loc_tu.isoformat(), loc_den.isoformat(), http_get=http_get, nguon=nguon,
+        env=env, so_trang_toi_da=so_trang_toi_da, in_log=in_log, ngay_duoc_phep=set(cac_ngay),
+    )
+    theo_ngay = {d: ds for d, ds in theo_ngay.items() if d in cac_ngay}
+    tk.update({
+        "che_do": "LIVE_DRY_RUN" if dry_run else "LIVE_GHI_KHO",
+        "ngay_cap_nhat": hom_nay.isoformat(), "tu_ngay": tu.isoformat(), "den_ngay": den.isoformat(),
+        "theo_ngay": theo_ngay, "ung_dung": sum(len(ds) for ds in theo_ngay.values()),
+        "da_them": 0, "ngay_thay_doi": [], "ngay_thieu": [d for d in cac_ngay if not theo_ngay.get(d)],
+        "pdf_da_tao": 0, "loi_pdf": [],
+    })
+    if dry_run:
+        in_log("\nBÁO CÁO LIVE DRY-RUN — KHÔNG GỌI AI, KHÔNG GHI KHO/PDF")
+        in_log(json.dumps(_bao_cao(tk), ensure_ascii=False, indent=2))
+        return tk
+    if not theo_ngay:
+        raise RuntimeError("Không có tin UAE có ngày đăng hợp lệ trong khoảng yêu cầu; không ghi kho.")
+    if goi_gemini is None:
+        goi_gemini = _goi_gemini_mac_dinh()
+    if goi_gemini is None:
+        in_log("  ⚠️ Thiếu GEMINI_API_KEY: vẫn lưu metadata, tóm tắt VN sẽ được sửa ở lần sau.")
+    ls = lich_su if lich_su is not None else dedup.doc_lich_su(so_ngay=100000, thu_muc=archive.DATA_DIR)
+    for ngay in cac_ngay:
+        items = list(theo_ngay.get(ngay, []))
+        if not items:
+            continue
+        items.sort(key=lambda x: x.get("published_at") or "", reverse=True)
+        if toi_da_moi_ngay and len(items) > toi_da_moi_ngay:
+            tk.setdefault("vuot_gioi_han", 0)
+            tk["vuot_gioi_han"] += len(items) - toi_da_moi_ngay
+            items = items[:toi_da_moi_ngay]
+        _tom_tat_ai(items, goi_gemini, in_log)
+        df_uae = pd.DataFrame([_dong_uae(it) for it in items])
+        rong = pd.DataFrame()
+        truoc = _dem_tin_ngay(ngay)
+        archive.luu_ban_tin(
+            rong, rong, rong, rong, rong, df_uae=df_uae,
+            gio_hien_thi=_gio_hien_thi_cho_ngay(ngay), ngay=ngay, phien=_phien_cho_ngay(ngay),
+            gio_mediastack_la_vn=True,
+        )
+        them = max(0, _dem_tin_ngay(ngay) - truoc)
+        tk["da_them"] += them
+        if them:
+            tk["ngay_thay_doi"].append(ngay)
+        for it in items:
+            ls.them(it)
+    if tk["ngay_thay_doi"]:
+        if goi_gemini is not None:
+            try:
+                from translate_en import dich_kho_luu_tru
+                dich_kho_luu_tru(
+                    goi_gemini, toi_da=max(200, len(tk["ngay_thay_doi"]) * 100),
+                    thu_muc=archive.DATA_DIR, ngay_chi_dinh=tk["ngay_thay_doi"],
+                )
+            except Exception as e:
+                in_log(f"  ⚠️ Bỏ qua bước dịch sau bù: {e}")
+        for ngay in tk["ngay_thay_doi"]:
+            try:
+                tk["pdf_da_tao"] += _xuat_pdf_cho_ngay(ngay, in_log)
+            except Exception as e:
+                tk["loi_pdf"].append({"ngay": ngay, "loi": str(e)[:300]})
+                in_log(f"  ❌ Không dựng được PDF {ngay}: {e}")
+        archive.xay_lai_index()
+    in_log("\nKẾT QUẢ BACKFILL UAE THẬT: "
+           f"{tk['ung_dung']} tin đủ điều kiện, đã thêm {tk['da_them']} tin; "
+           f"{len(tk['loi_nguon'])} nguồn lỗi, {len(tk['ngay_thieu'])} ngày chưa có tin.")
+    return tk
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--ngay-cap-nhat", required=True, help="Ngày cập nhật, YYYY-MM-DD")
+    p.add_argument("--tu-ngay", default="", help="Ngày bắt đầu bù lịch sử, YYYY-MM-DD")
+    p.add_argument("--den-ngay", default="", help="Ngày kết thúc bù lịch sử, YYYY-MM-DD")
+    p.add_argument("--dry-run", action="store_true", help="Gọi nguồn thật nhưng không AI/ghi kho/PDF")
+    p.add_argument("--toi-da-moi-ngay", type=int, default=0, help="Tối đa tin mới/ngày; 0 = không giới hạn")
+    p.add_argument("--so-trang-toi-da", type=int, default=12, help="Số trang Gulf News tối đa (100 mục/trang)")
+    args = p.parse_args(argv)
+    try:
+        tk = chay_live(
+            args.ngay_cap_nhat, args.tu_ngay, args.den_ngay, dry_run=args.dry_run,
+            toi_da_moi_ngay=args.toi_da_moi_ngay, so_trang_toi_da=args.so_trang_toi_da,
+        )
+    except Exception as e:
+        print(f"❌ {e}", file=sys.stderr)
+        return 1
+    if not args.dry_run and tk.get("da_them", 0) == 0:
+        print("⚠️ Không có tin mới nào được thêm; không có thay đổi kho.", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

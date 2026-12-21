@@ -129,18 +129,24 @@ def test_cli_offline_khong_goi_mang_va_khong_ghi_kho(monkeypatch, capsys):
     assert not Path("docs/pdf/2026-12-01").exists()
 
 
-def test_workflow_chi_mock_khong_deploy_va_nguon_google_van_tat():
+def test_workflow_co_mock_va_live_rieng_biet_va_nguon_google_van_tat():
     path = Path(__file__).parents[1] / ".github" / "workflows" / "cap_nhat_bu_uae.yml"
     text = path.read_text()
     bp = yaml.safe_load(text)
     on = bp.get("on", bp.get(True))
     inputs = on["workflow_dispatch"]["inputs"]
-    assert {"ngay_cap_nhat", "tu_ngay", "den_ngay"} <= set(inputs)
+    assert {"che_do", "ngay_cap_nhat", "tu_ngay", "den_ngay", "dry_run"} <= set(inputs)
+    assert inputs["che_do"]["options"] == ["mock", "live"]
+    assert inputs["dry_run"]["default"] is True
     assert "tools/backfill_uae_news.py" in text
+    assert "tools/backfill_uae_live.py" in text
     assert "deploy-pages" not in text
     assert "upload-pages-artifact" not in text
-    assert "GEMINI_API_KEY" not in text
     assert "backfill_pdfs" not in text
+    mock_job = yaml.safe_dump(bp["jobs"]["offline-mock"])
+    live_job = yaml.safe_dump(bp["jobs"]["live-backfill"])
+    assert "GEMINI_API_KEY" not in mock_job
+    assert "GEMINI_API_KEY" in live_job
     config = yaml.safe_load((Path(__file__).parents[1] / "config" / "news_sources.yaml").read_text())
     google = next(x for x in config["sources"] if x["source_id"] == "uae_google_news")
     assert google["enabled"] is False
