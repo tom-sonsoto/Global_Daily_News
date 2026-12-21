@@ -63,6 +63,7 @@ jobs:
         env:
           GIU_NGAY: ${{ github.event.inputs.giu_ngay || '60' }}
         run: |
+          python -u -m tools.don_kho --loai-tin-rac
           python -u -m tools.don_kho --khu-trung-tin --ca-muc
           python -u -m tools.don_kho --don-pdf --giu-ngay "${GIU_NGAY:-60}"
 
