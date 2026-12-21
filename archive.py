@@ -58,7 +58,7 @@ CAC_MUC = [
     ("trong-nuoc", "Trong nước", "Điểm tin vĩ mô & doanh nghiệp"),
     ("cafef", "Trong nước", "Timeline CafeF: nhịp đập thị trường"),
     ("cafebiz", "Trong nước", "Timeline CafeBiz: tin tài chính đã lọc"),
-    ("uae-news", "Quốc tế", "Tin nổi bật UAE (Gulf News, Khaleej Times)"),
+    ("uae-news", "Quốc tế", "Tin nổi bật UAE"),
     ("quoc-te", "Quốc tế", "Điểm tin vĩ mô toàn cầu"),
     ("mediastack", "Quốc tế", "Dữ liệu tài chính toàn cầu (Mediastack)"),
 ]
