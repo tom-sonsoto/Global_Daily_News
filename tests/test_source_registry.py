@@ -29,8 +29,9 @@ def test_cau_hinh_that_hop_le():
 def test_nguon_uae_chi_bat_khi_co_endpoint_do_nguoi_dung_cung_cap_va_khong_tu_che():
     uae = [n for n in sr.tai_nguon() if n.market == "UAE"]
     assert len(uae) >= 10
-    # Chỉ hai nguồn người dùng cung cấp endpoint (19/12/2026) được bật; mọi nguồn UAE khác phải tắt và để trống endpoint
-    DUOC_BAT = {"uae_gulf_news", "uae_khaleej_times"}
+    # Chỉ các nguồn người dùng cung cấp endpoint (19/12 và 21/12/2026) được bật; mọi nguồn UAE khác phải tắt và để trống endpoint
+    DUOC_BAT = {"uae_gulf_news", "uae_khaleej_times", "uae_wam_latest", "uae_wam_emirates",
+                "uae_emirates247_trending", "uae_emirates247_featured"}
     for n in uae:
         if n.source_id in DUOC_BAT:
             assert n.enabled and n.trang_thai({}) == sr.ACTIVE and n.api_endpoint.startswith("https://")
