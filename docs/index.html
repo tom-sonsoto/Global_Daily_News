@@ -530,15 +530,16 @@
     opacity: 0; transition: opacity var(--dur-bg) var(--ease-in-out);
   }
   .marketbg__img.is-on { opacity: 1; }
-  .marketbg__scrim { position: absolute; inset: 0; background: var(--color-bg); opacity: var(--market-scrim, 0.6); }
-  /* Dải giữa phủ đậm hơn (đúng cột đọc tin) để tiêu đề nằm trực tiếp trên nền vẫn rõ; hai bên để ảnh lộ ra */
+  .marketbg__scrim { position: absolute; inset: 0; background: var(--color-bg); opacity: var(--market-scrim, 0.35); }
+  /* Giữ một lớp đọc nhẹ ở cột giữa, nhưng đủ nhẹ để ảnh và công trình vẫn lộ rõ.
+     Thẻ tin, sidebar và rail dùng nền đặc nên ảnh không chen vào chữ trong nội dung. */
   .marketbg__core {
-    position: absolute; inset: 0; background: var(--color-bg); opacity: 0.9;
+    position: absolute; inset: 0; background: var(--color-bg); opacity: 0.5;
     -webkit-mask-image: linear-gradient(90deg, transparent 0, black 24%, black 76%, transparent 100%);
     mask-image: linear-gradient(90deg, transparent 0, black 24%, black 76%, transparent 100%);
   }
-  @media (max-width: 1023px) {                 /* màn hình hẹp: nội dung chiếm hết bề ngang, phủ đều */
-    .marketbg__core { -webkit-mask-image: none; mask-image: none; opacity: 0.3; }
+  @media (max-width: 1023px) {                 /* màn hình hẹp: phủ đều vừa đủ để chữ ngoài thẻ vẫn rõ */
+    .marketbg__core { -webkit-mask-image: none; mask-image: none; opacity: 0.5; }
   }
 
   /* ---------- Thanh chọn thị trường ---------- */
