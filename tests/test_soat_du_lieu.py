@@ -96,7 +96,11 @@ def test_index_lech_voi_file_ngay(tmp_path):
 def test_ma_thoat_1_khi_co_loi(tmp_path, capsys):
     _ghi(tmp_path, "2026-12-08", [{"id": "trong-nuoc", "items": [_tin(summary="")]}])
     assert soat.main(["--thu-muc", str(tmp_path), "--nghiem-khac"]) == 1
-    assert "Soát kho" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Soát kho" in out
+    # chế độ nghiêm khắc phải nói RÕ tin nào bị lỗi (không chỉ báo số lượng), nhưng không in cảnh báo
+    assert "✗ [thieu_tom_tat] 2026-12-08" in out
+    assert "! [" not in out
 
 
 def test_dem_dau_tieng_viet():
