@@ -552,9 +552,31 @@
     padding: 3px; gap: 1px;
   }
   .daybar .segmented { border: 0; background: none; padding: 0; border-radius: 0; align-items: stretch; }
-  .daybar .sessions { display: flex; align-items: stretch; }
-  /* Mọi nút trong thanh cao đúng 34px, chữ canh giữa */
-  .daybar .segment { min-height: 34px; height: 34px; line-height: 1; }
+  .daybar .sessions, .daybar .regions { display: flex; align-items: stretch; }
+  /* Mọi nút trong thanh cao đúng 34px, chữ canh giữa -> hai nửa luôn bằng nhau */
+  .daybar .segment, .daybar .rseg { min-height: 34px; height: 34px; line-height: 1; }
+  /* Vạch ngăn mảnh giữa bộ chọn phiên và bộ lọc khu vực */
+  .daybar__split {
+    width: 1px; margin: 5px var(--space-2);
+    background: var(--color-border);
+    flex: 0 0 auto;
+  }
+  .regions { flex: 0 0 auto; }
+  .segmented--region .rseg {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+    min-height: 34px; padding: 0 10px;
+    font-size: var(--text-sm); font-weight: var(--weight-medium); white-space: nowrap;
+    color: var(--color-text-secondary); border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  }
+  .segmented--region .rseg:hover { background: var(--color-surface); color: var(--color-text-primary); }
+  .segmented--region .rseg:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+  .segmented--region .rseg[aria-current="page"] {
+    background: var(--color-brand); color: var(--color-on-brand);
+    font-weight: var(--weight-semi); box-shadow: var(--shadow-xs);
+  }
+  .rseg__n { font-family: var(--font-mono); font-size: var(--text-2xs); opacity: 0.75; }
 
   /* ---------- Nền theo thị trường ----------
      Hai lớp ảnh xếp chồng để chuyển nền mượt (crossfade); lớp phủ (scrim) lấy đúng màu nền
@@ -1176,6 +1198,7 @@
     /* Điện thoại/tablet hẹp: hai nhóm không đủ chỗ trên một hàng -> xếp dọc trong cùng
        một khung, vẫn KHÔNG tách thành hai khung rời. */
     .daybar { display: flex; flex-direction: column; align-items: stretch; width: 100%; }
+    .daybar__split { width: auto; height: 1px; margin: var(--space-1) var(--space-2); }
     .daybar .segmented { flex-wrap: wrap; }
   }
   @media (max-width: 767px) {
@@ -1241,6 +1264,11 @@
       font-size: var(--text-sm);
     }
     .segment__n { font-size: var(--text-2xs); }
+    /* Ba lựa chọn khu vực cũng chia đều bề ngang; nhãn dài được xuống dòng thay vì tràn khung. */
+    .segmented--region .rseg {
+      flex: 1 1 0; min-width: 0; height: auto; min-height: 46px;
+      padding: var(--space-2) var(--space-1); white-space: normal; text-align: center;
+    }
   }
 
   /* ---------- Dải cảnh báo: kho dữ liệu đã lâu chưa cập nhật ---------- */
@@ -1260,7 +1288,7 @@
 
   /* ---------- In ---------- */
   @media print {
-    .masthead, .marketbar, .marketbg, .chipsbar, .history, .rail, .pdfcard, .sitefoot, .scrim, .sessions, .daynav, .only-narrow { display: none; }
+    .masthead, .marketbar, .marketbg, .chipsbar, .history, .rail, .pdfcard, .sitefoot, .scrim, .sessions, .regions, .daynav, .only-narrow { display: none; }
     body { background: var(--color-on-brand); color: var(--color-text-primary); }
     .shell { display: block; padding: 0; max-width: none; }
     main { max-width: none; }
@@ -1534,7 +1562,8 @@ const I18N = {
     },
     day_prev: "Ngày trước", day_next: "Ngày sau", day_today: "Hôm nay",
     ticker_label: "Số liệu trong ngày",
-    lbl_market: "Thị trường",
+    lbl_market: "Thị trường", lbl_region: "Khu vực",
+    region_all: "Tất cả", dom_label: "Trong nước", intl_label: "Quốc tế",
     market_empty_title: function (name) { return "Chưa có tin " + name + " trong bản này"; },
     market_empty_text: "Thị trường này chưa có tin cho ngày/phiên đang chọn. Thử phiên khác, ngày khác hoặc chuyển thị trường.",
     market_none_note: function (name) { return "Bản này chưa có tin riêng của " + name + ". Bên dưới là tin vĩ mô toàn cầu dùng chung."; },
@@ -1668,7 +1697,8 @@ const I18N = {
     },
     day_prev: "Previous day", day_next: "Next day", day_today: "Latest",
     ticker_label: "Today's figures",
-    lbl_market: "Market",
+    lbl_market: "Market", lbl_region: "Region",
+    region_all: "All", dom_label: "Domestic", intl_label: "International",
     market_empty_title: function (name) { return "No " + name + " stories in this edition"; },
     market_empty_text: "This market has no stories for the selected day or session. Try another session or day, or switch market.",
     market_none_note: function (name) { return "No " + name + " stories in this edition. Below is the shared global macro news."; },
@@ -1759,7 +1789,7 @@ const I18N = {
 const $ = function (id) { return document.getElementById(id); };
 const state = {
   days: [], info: {}, cache: {}, shown: 150,
-  sec: "", ed: "", market: "", markets: [], defaultMarket: "", lang: "en",     // tiếng Anh là mặc định (đổi 20/12/2026); người dùng chọn VI sẽ được nhớ trong localStorage
+  sec: "", ed: "", region: "", legacyRegion: false, market: "", markets: [], defaultMarket: "", lang: "en",     // tiếng Anh là mặc định (đổi 20/12/2026); người dùng chọn VI sẽ được nhớ trong localStorage
   view: "single",       // "single" = một ngôn ngữ · "bilingual" = VI trái / EN phải
 };
 const RE_VN = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
@@ -1940,8 +1970,17 @@ function getParams() { return new URLSearchParams(location.hash.replace(/^#/, ""
 function dayHref(d, ed) {
   const e = ed === undefined ? state.ed : ed;
   return "#d=" + d + (e ? "&e=" + e : "") + (state.sec ? "&s=" + encodeURIComponent(state.sec) : "") +
-    (state.market ? "&m=" + state.market : "") +
+    (state.market && !state.legacyRegion ? "&m=" + state.market : "") + (state.region ? "&r=" + state.region : "") +
     "&l=" + state.lang + (state.view === "bilingual" ? "&v=bi" : "");
+}
+/* Đổi khu vực trong thị trường đang mở; giữ ngày/phiên/bộ lọc và luôn ghi rõ thị trường. */
+function regionHref(date, region) {
+  const p = getParams();
+  p.set("d", date);
+  if (state.market && !state.legacyRegion) p.set("m", state.market); else p.delete("m");
+  if (region) p.set("r", region); else p.delete("r");
+  p.set("l", state.lang);
+  return "#" + p.toString();
 }
 /* Đổi thị trường, giữ nguyên ngày / phiên / từ khóa; bỏ lọc chuyên mục vì chuyên mục thuộc thị trường cũ */
 function marketHref(id, date) {
@@ -1955,8 +1994,9 @@ function marketHref(id, date) {
 }
 function go(params) {
   params.set("l", state.lang);              // luôn ghi rõ ngôn ngữ để liên kết chia sẻ không đổi khi đổi mặc định
-  if (state.market) params.set("m", state.market);   // và cả thị trường, vì lý do tương tự
-  params.delete("r");                       // tham số khu vực cũ (r=dom|intl) không còn dùng
+  if (state.market && !state.legacyRegion) params.set("m", state.market);   // và cả thị trường, vì lý do tương tự
+  else if (state.legacyRegion) params.delete("m");          // URL cũ r=dom|intl giữ nguyên dạng cũ
+  // r được giữ nếu params đang mang nó (đổi ngôn ngữ/phiên); lời gọi mới có thể xóa để reset.
   if (state.view === "bilingual") params.set("v", "bi"); else params.delete("v");
   const before = location.hash.replace(/^#/, ""), after = params.toString();
   if (before === after) route(); else location.hash = after;
@@ -2040,17 +2080,40 @@ function marketOfSection(id) {
   }
   return "";
 }
-function sectionInView(id) {
+function sectionMarketInView(id) {
   if (!state.markets.length || !state.market) return true;
   const own = marketOfSection(id);
   if (own) return own === state.market;
   const cfg = marketCfg(state.market);
   return !cfg || cfg.show_global !== false;
 }
-/* Bản của ngày chỉ gồm phần thuộc thị trường đang chọn (tin riêng trước, tin chung sau); số tin tính lại */
-function viewData(data) {
-  if (!data || !state.markets.length || !state.market) return data;
-  const secs = (data.sections || []).filter(function (s) { return sectionInView(s.id); })
+function sectionInView(id, group) {
+  if (!state.legacyRegion && !sectionMarketInView(id)) return false;
+  return !state.region || khuVucSection(id, group) === state.region;
+}
+/* Khi có thị trường, "trong nước" là tin riêng của thị trường đang mở và "quốc tế"
+   là tin toàn cầu dùng chung. Không có cấu hình thị trường thì giữ cách phân loại cũ. */
+const REGION_OF = { "trong-nuoc": "dom", "cafef": "dom", "cafebiz": "dom", "quoc-te": "intl", "mediastack": "intl", "uae-news": "intl" };
+function khuVucSection(id, group) {
+  if (!state.legacyRegion && state.markets.length && state.market) return marketOfSection(id) ? "dom" : "intl";
+  if (REGION_OF[id]) return REGION_OF[id];
+  return /quốc tế|international|global/i.test(String(group || "")) ? "intl" : "dom";
+}
+/* Đếm cả hai khu vực trong phạm vi thị trường, độc lập với khu vực đang chọn;
+   chỉ tôn trọng phiên đang bật để số trên thanh luôn khớp dữ liệu. */
+function demKhuVuc(data) {
+  const dem = { dom: 0, intl: 0 };
+  ((data && data.sections) || []).forEach(function (s) {
+    if (!state.legacyRegion && !sectionMarketInView(s.id)) return;
+    const r = khuVucSection(s.id, s.group);
+    dem[r] += (s.items || []).filter(function (it) { return !state.ed || it.ed === state.ed; }).length;
+  });
+  return dem;
+}
+/* Giữ hàm thị trường riêng để thanh phiên có thể đếm trước khi áp bộ lọc khu vực. */
+function marketViewData(data) {
+  if (!data || state.legacyRegion || !state.markets.length || !state.market) return data;
+  const secs = (data.sections || []).filter(function (s) { return sectionMarketInView(s.id); })
     .map(function (s, i) { return { s: s, i: i, g: marketOfSection(s.id) ? 0 : 1 }; })
     .sort(function (a, b) { return (a.g - b.g) || (a.i - b.i); })
     .map(function (o) { return o.s; });
@@ -2058,6 +2121,15 @@ function viewData(data) {
   secs.forEach(function (s) { (s.items || []).forEach(function (it) { n[it.ed] = (n[it.ed] || 0) + 1; }); });
   return Object.assign({}, data, { sections: secs, _n: n });
 }
+function regionViewData(data) {
+  if (!data || !state.region) return data;
+  const secs = (data.sections || []).filter(function (s) { return khuVucSection(s.id, s.group) === state.region; });
+  const n = { sang: 0, chieu: 0 };
+  secs.forEach(function (s) { (s.items || []).forEach(function (it) { n[it.ed] = (n[it.ed] || 0) + 1; }); });
+  return Object.assign({}, data, { sections: secs, _n: n });
+}
+/* Bản hiển thị = thị trường đang chọn + khu vực đang chọn; tin riêng trước tin chung. */
+function viewData(data) { return regionViewData(marketViewData(data)); }
 /* Số tin riêng của từng thị trường trong một ngày, tôn trọng bộ lọc phiên đang bật */
 function demThiTruong(data) {
   const dem = {};
@@ -2475,9 +2547,30 @@ function sessions(date, has, n, countFiltered) {
     "</nav>";
 }
 
-/* Thanh chọn phiên của ngày (thị trường nay có thanh riêng ở đầu trang: marketBar). */
-function dayBar(date, has, n, countFiltered) {
-  return '<div class="daybar">' + sessions(date, has, n, countFiltered) + "</div>";
+/* MỘT thanh chọn cho cả phiên lẫn khu vực: hai nhóm nằm chung một khung, ngăn bằng
+   vạch mảnh. Thanh thị trường UAE/Vietnam ở header vẫn được giữ riêng. */
+function dayBar(date, has, n, countFiltered, dem) {
+  return '<div class="daybar">' +
+      sessions(date, has, n, countFiltered) +
+      '<span class="daybar__split" aria-hidden="true"></span>' +
+      regionSwitch(date, dem || { dom: 0, intl: 0 }) +
+    "</div>";
+}
+
+/* Chuyển khu vực trong thị trường đang xem; số tin tôn trọng phiên đang bật. */
+function regionSwitch(date, dem) {
+  const defs = [["", t("region_all"), dem.dom + dem.intl],
+                ["dom", t("dom_label"), dem.dom],
+                ["intl", t("intl_label"), dem.intl]];
+  const segs = defs.map(function (d) {
+    const on = state.region === d[0];
+    return '<a class="rseg" aria-current="' + (on ? "page" : "false") + '" href="' + esc(regionHref(date, d[0])) + '"' +
+      ' title="' + esc(d[1] + " · " + t("count_items", d[2])) + '">' + esc(d[1]) +
+      '<span class="rseg__n num">' + d[2] + "</span></a>";
+  }).join("");
+  return '<nav class="regions" aria-label="' + esc(t("lbl_region")) + '">' +
+      '<div class="segmented segmented--region" role="group" aria-label="' + esc(t("lbl_region")) + '">' + segs + "</div>" +
+    "</nav>";
 }
 
 /* Một dòng phụ duy nhất: giờ cập nhật từng phiên · câu giải thích phiên.
@@ -2752,8 +2845,12 @@ async function renderDay(date, keepScroll) {
   }
 
   renderMarketBar(data);                       // số tin từng thị trường tính trên dữ liệu đầy đủ của ngày
-  data = viewData(data);                       // phần còn lại của trang chỉ thấy thị trường đang chọn
+  const marketData = marketViewData(data);     // số phiên và tổng tin trước bộ lọc khu vực
+  const demKV = demKhuVuc(data);               // số tin từng khu vực trong thị trường đang xem
+  data = viewData(data);                       // chỉ còn thị trường + khu vực đang chọn
   const has = data.editions || {};
+  const viewCounts = data._n || { sang: 0, chieu: 0 };
+  const sessionCounts = marketData._n || viewCounts;
 
   const secs = (data.sections || []).map(function (s) {
     if (state.sec && s.id !== state.sec) return null;
@@ -2766,20 +2863,21 @@ async function renderDay(date, keepScroll) {
   }).filter(Boolean);
 
   const shown = secs.reduce(function (n, s) { return n + s.items.length; }, 0);
-  const total = data._n.sang + data._n.chieu;
-  const filtered = !!(state.sec || state.ed);
+  const total = sessionCounts.sang + sessionCounts.chieu;
+  const filtered = !!(state.sec || state.ed || state.region);
   const parts = [];
   if (state.ed) parts.push((state.ed === "sang" ? t("seg_sang") : t("seg_chieu")).toLowerCase());
   if (state.sec) parts.push(secLabel(state.sec));
+  if (state.region) parts.push(state.region === "dom" ? t("dom_label") : t("intl_label"));
   const last = hhmm((has.chieu && has.chieu.generated_at) || (has.sang && has.sang.generated_at) || data.generated_at || "");
   // Một câu dẫn thay cho chuỗi nhãn rời rạc; giờ cập nhật đã nằm ngay trong nút phiên.
-  const lead = dayLead(has, data._n, date, filtered, shown, total, parts);
+  const lead = dayLead(has, sessionCounts, date, filtered, shown, total, parts);
 
   // Đầu ngày hai cột: cột trái (ngày · số tin · chọn phiên · giờ cập nhật) kết thúc sớm,
   // cột phải giữ phần chú thích và báo cáo PDF nên tin đầu tiên hiện ra ngay.
   let html = '<div class="dayhead">' + dayHead(date, lead) +
       '<div class="daycontrols">' +
-        dayBar(date, has, data._n, filtered ? shown : undefined) +
+        dayBar(date, has, viewCounts, filtered ? shown : undefined, demKV) +
       "</div>" +
     "</div>";
 
@@ -2945,6 +3043,8 @@ function renderChips() {
 
 function resetFilters() {
   ["q", "sec", "ed", "from", "to"].forEach(function (id) { const el = $(id); if (el) el.value = ""; });
+  state.region = "";
+  state.legacyRegion = false;
   if ($("accent")) $("accent").checked = false;
   closeFilter();
   go(new URLSearchParams());
@@ -2960,6 +3060,10 @@ function route() {
   state.ed = p.get("e") === "sang" || p.get("e") === "chieu" ? p.get("e") : "";
   state.view = p.get("v") === "bi" ? "bilingual" : "single";
   veCanhBaoCu();
+  const region = p.get("r");
+  state.region = region === "dom" || region === "intl" ? region : "";
+  const explicitMarket = !!p.get("m") && state.markets.some(function (m) { return m.id === p.get("m"); });
+  state.legacyRegion = !!state.region && !explicitMarket; // r chỉ (không có m hợp lệ) là liên kết cũ
   state.market = readMarket(p);
   if (state.sec && marketOfSection(state.sec)) state.market = marketOfSection(state.sec);   // liên kết tới chuyên mục: mở đúng thị trường của nó
   applyMarket();
