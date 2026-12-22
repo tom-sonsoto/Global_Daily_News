@@ -44,6 +44,28 @@ KT = {"status": "success", "message": "ok", "data": [
     kt_bai("k3", "Dubai air taxis, cars and Metro: what residents can expect in 2027", "uae/transport/air-taxis"),
     kt_bai("k4", "Old budget story", "business/old", "x", gio="2026-12-10T06:00:00+00:00"),
 ]}
+
+# Mẫu phản hồi searchadvancestories do người dùng cung cấp: data là object,
+# stories là mảng và mỗi story đã có url/subheadline thay vì chỉ có slug.
+KT_SEARCH = {
+    "status": True,
+    "message": "Data Fetched",
+    "data": {
+        "total": 1,
+        "stories": [{
+            "id": "963d4bb0-6766-4b45-a8c4-dbea6901be07",
+            "headline": "Dubai's DIFC tightens AI data protection rules, sets 2028 deadline",
+            "slug": "business/dubais-difc-tightens-ai-data-protection-rules-sets-2028-deadline",
+            "url": "https://www.khaleejtimes.com/business/dubais-difc-tightens-ai-data-protection-rules-sets-2028-deadline",
+            "seo": {"meta_description": ""},
+            "subheadline": "New regulations clarify responsibilities for developers and users of advanced systems.",
+            "first_published_at": MS("2026-12-19T06:00:00+00:00"),
+            "last_published_at": MS("2026-12-19T06:00:00+00:00"),
+            "sections": [],
+        }],
+    },
+}
+
 GN = {"items": [
     gn_bai("g1", "Dubai property transactions hit record high as foreign investors return", "business/property/dubai-record",
            "Real estate deals rose sharply in November."),
@@ -81,6 +103,16 @@ def test_khaleej_doc_dung_truong_va_bo_utm():
     assert t.link == "https://www.khaleejtimes.com/business/uae-central-bank-cuts-rates" and "utm" not in t.link
     assert t.link_suy_ra is True and t.story_id == "kt:k1" and t.author == "Staff Reporter"
     assert t.published_at == "2026-12-19T06:00:00+00:00" and t.sections == ["UAE", "Business"]
+
+
+def test_khaleej_doc_data_stories_va_subheadline():
+    tin, bo = us.KhaleejTimesAdapter("x").phan_tich(KT_SEARCH)
+    assert bo == 0 and len(tin) == 1
+    t = tin[0]
+    assert t.link == KT_SEARCH["data"]["stories"][0]["url"] and t.link_suy_ra is False
+    assert t.summary == "New regulations clarify responsibilities for developers and users of advanced systems."
+    assert t.published_at == "2026-12-19T06:00:00+00:00" and t.time_basis == "published"
+    assert t.story_id == "kt:963d4bb0-6766-4b45-a8c4-dbea6901be07" and t.sections == []
 
 
 def test_gulf_news_doc_cau_truc_items_story():
@@ -134,6 +166,7 @@ def test_bai_thieu_tieu_de_hoac_link_bi_bo_va_duoc_dem():
 
 def test_cau_truc_la_nem_loi_cau_truc():
     for ad, raw in ((us.GulfNewsAdapter("x"), {"unexpected": 1}), (us.KhaleejTimesAdapter("x"), {"status": "success"}),
+                    (us.KhaleejTimesAdapter("x"), {"status": "success", "data": {"total": 0}}),
                     (us.KhaleejTimesAdapter("x"), {"status": "error", "message": "nope"}), (us.GulfNewsAdapter("x"), [])):
         with pytest.raises(us.NguonLoi) as e:
             ad.phan_tich(raw)
@@ -172,6 +205,22 @@ def test_thu_thap_loc_trung_va_cu(tmp_path):
     for i in items:
         assert i["market"] == "UAE" and i["content_rights"] == "metadata_only" and i["link"].startswith("https://")
         assert i["source"] in ("Gulf News", "Khaleej Times") and i["loc"] == "keep"
+
+
+def test_thu_thap_doc_response_data_stories(tmp_path):
+    ds = [s for s in nguon_thu() if s.source_id == "uae_khaleej_times"]
+    for s in ds:
+        s.params = dict(s.params, filter_policy="off")
+    items, _, tk = us.thu_thap(
+        env={}, http_get=http_gia({"khaleejtimes": (200, KT_SEARCH)}), nguon=ds,
+        lich_su=dedup.LichSu(), duong_dan_trang_thai=str(tmp_path / "tt.json"),
+        bay_gio=BAY_GIO, in_log=lambda *_: None,
+    )
+    assert len(items) == 1
+    assert items[0]["source"] == "Khaleej Times"
+    assert items[0]["link"] == KT_SEARCH["data"]["stories"][0]["url"]
+    assert items[0]["summary_en"] == "New regulations clarify responsibilities for developers and users of advanced systems."
+    assert tk["nguon"]["uae_khaleej_times"]["doc"] == 1
 
 
 def test_thu_thap_khong_luu_toan_van_chi_mo_ta_ngan(tmp_path):
@@ -241,7 +290,7 @@ def test_chinh_sach_loc_off_giu_het_va_keep_only_mac_dinh_loai_tin_khong_tin_hie
 def test_dang_ky_hai_nguon_dung_endpoint_nguoi_dung_cung_cap():
     ds = {s.source_id: s for s in nguon_thu()}
     assert ds["uae_gulf_news"].api_endpoint == "https://gulfnews.com/api/v1/collections/latest-stories?limit=1000"
-    assert ds["uae_khaleej_times"].api_endpoint == "https://www.khaleejtimes.com/contentapi/v1/infinitestories/uae?story_flag=false"
+    assert ds["uae_khaleej_times"].api_endpoint == "https://www.khaleejtimes.com/contentapi/v1/searchadvancestories?section-name=Business&sort=latest-published&limit=14&offset=0"
     for s in ds.values():
         assert s.api_key_env == "" and s.params["verified"] is False and s.params["filter_policy"] == "keep_relevant"
         assert "ĐIỀU KHOẢN" in s.note
