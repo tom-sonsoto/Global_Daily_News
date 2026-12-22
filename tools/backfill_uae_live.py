@@ -730,7 +730,7 @@ def chay_live(
         tk["review"] = review_result["report"]
         theo_ngay = review_result["selected_by_day"]
         items_for_write = review_result["write_by_day"]
-        if not review_result["report"]["complete"] and not dry_run:
+        if not review_result["report"]["complete"]:
             raise RuntimeError(
                 "Review reconciliation incomplete; no data/PDF write: "
                 f"{len(review_result['report']['missing'])} missing, "

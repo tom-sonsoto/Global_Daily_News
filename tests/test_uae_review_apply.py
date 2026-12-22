@@ -168,6 +168,11 @@ def test_live_incomplete_review_aborts_before_ai_or_writes(tmp_path, monkeypatch
             "2026-12-21", "2026-12-01", "2026-12-21", dry_run=False,
             review_file="unused", goi_gemini=forbidden_ai, in_log=lambda _: None,
         )
+    with pytest.raises(RuntimeError, match="reconciliation incomplete"):
+        live.chay_live(
+            "2026-12-21", "2026-12-01", "2026-12-21", dry_run=True,
+            review_file="unused", goi_gemini=forbidden_ai, in_log=lambda _: None,
+        )
     assert not list(tmp_path.iterdir())
 
 
