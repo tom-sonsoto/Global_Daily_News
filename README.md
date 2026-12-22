@@ -158,10 +158,10 @@ line by line: **label → headline → summary → button row** (`--bi-head-line
 
 ### Light / Dark / System
 
-The header theme button cycles **System → Light → Dark**. `docs/theme.js` applies the choice before the
-stylesheet loads, persists it in `localStorage.theme`, and follows `prefers-color-scheme` while System is
-selected. All website components use the light/dark tokens in `docs/design-tokens.css`; PDF reports remain
-light for printing and archiving.
+Three header buttons let readers choose **Light**, **Dark**, or **System** directly in one click—no cycling
+through intermediate modes. `docs/theme.js` applies the choice before the stylesheet loads, persists it in
+`localStorage.theme`, and follows `prefers-color-scheme` while System is selected. All website components use
+the light/dark tokens in `docs/design-tokens.css`; PDF reports remain light for printing and archiving.
 
 ### Staleness warning
 
@@ -623,10 +623,10 @@ Mỗi tin là **hai thẻ riêng** (VI trái, EN phải) cùng chiều cao; tron
 
 ### Light / Dark / System
 
-Nút giao diện trên header chuyển theo vòng **System → Light → Dark**. `docs/theme.js` áp dụng lựa chọn trước
-khi tải CSS, ghi nhớ trong `localStorage.theme` và theo `prefers-color-scheme` khi chọn System. Toàn bộ
-component website dùng token Light/Dark trong `docs/design-tokens.css`; PDF báo cáo giữ giao diện sáng để
-in ấn và lưu trữ.
+Ba nút trên header cho phép chọn trực tiếp **Light**, **Dark** hoặc **System** chỉ một lần bấm, không phải
+chuyển qua các chế độ trung gian. `docs/theme.js` áp dụng lựa chọn trước khi tải CSS, ghi nhớ trong
+`localStorage.theme` và theo `prefers-color-scheme` khi chọn System. Toàn bộ component website dùng token
+Light/Dark trong `docs/design-tokens.css`; PDF báo cáo giữ giao diện sáng để in ấn và lưu trữ.
 
 ### Cảnh báo khi bản tin chưa cập nhật
 

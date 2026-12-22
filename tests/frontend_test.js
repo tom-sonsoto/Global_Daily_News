@@ -151,7 +151,10 @@ function chayTheme({ saved = null, dark = false } = {}) {
 test("Light/Dark/System: boot sớm, ghi nhớ và theo hệ thống", () => {
   assert.ok(html.indexOf('<script src="theme.js"></script>') < html.indexOf('<link rel="stylesheet" href="design-tokens.css">'),
     "theme.js phải tải trước CSS để tránh nháy giao diện");
-  assert.ok(/id="themeToggle"/.test(html) && /data-theme="dark"/.test(css), "thiếu nút hoặc selector dark");
+  assert.ok(/id="themeOptions"/.test(html) && /data-theme="dark"/.test(css), "thiếu nhóm lựa chọn hoặc selector dark");
+  ["system", "light", "dark"].forEach((choice) => assert.ok(html.includes(`data-theme-choice="${choice}"`),
+    "thiếu lựa chọn trực tiếp " + choice));
+  assert.ok(!html.includes('id="themeToggle"') && !/\.cycle\(/.test(themeScript), "không được dùng nút chuyển vòng");
 
   const s = chayTheme({ dark: true });
   assert.strictEqual(s.attrs["data-theme-preference"], "system");
@@ -160,13 +163,14 @@ test("Light/Dark/System: boot sớm, ghi nhớ và theo hệ thống", () => {
   s.listeners.forEach((fn) => fn());
   assert.strictEqual(s.attrs["data-theme"], "light", "System phải theo đổi thay của hệ thống");
 
-  s.api.cycle();
+  // Mỗi lựa chọn được áp dụng trực tiếp, không cần bấm qua các chế độ trung gian.
+  s.api.apply("light", true);
   assert.strictEqual(s.attrs["data-theme"], "light");
   assert.strictEqual(s.storage.value, "light");
-  s.api.cycle();
+  s.api.apply("dark", true);
   assert.strictEqual(s.attrs["data-theme"], "dark");
   assert.strictEqual(s.storage.value, "dark");
-  s.api.cycle();
+  s.api.apply("system", true);
   assert.strictEqual(s.attrs["data-theme-preference"], "system");
   assert.strictEqual(s.storage.value, "system");
 
