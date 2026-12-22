@@ -49,6 +49,7 @@
 }
 
 :root {
+  color-scheme: light;
   /* ── Màu nền: giấy ấm của một ấn phẩm in ── */
   --color-bg:               #FBFAF7;
   --color-surface:          #FFFFFF;
@@ -56,6 +57,7 @@
   --color-surface-sunken:   #EDEAE1;
   --color-border:           #E3DFD3;
   --color-border-subtle:    #EFECE4;
+  --color-scrim:            rgba(20, 24, 31, 0.42);
 
   --color-text-primary:     #14181F;
   --color-text-secondary:   #4A5261;
@@ -206,15 +208,16 @@
   --market-accent: transparent;   /* màu nhấn của thị trường đang chọn */
 }
 
-/* ---------- Dark mode: chỉ đổi giá trị token ---------- */
-@media (prefers-color-scheme: dark) {
-  :root {
+/* ---------- Dark mode: selector do theme.js áp dụng ---------- */
+:root[data-theme="dark"] {
+    color-scheme: dark;
     --color-bg:             #0E1319;
     --color-surface:        #141A22;
     --color-surface-alt:    #1A212B;
     --color-surface-sunken: #1F2733;
     --color-border:         #28313D;
     --color-border-subtle:  #1E252F;
+    --color-scrim:          rgba(0, 0, 0, 0.62);
 
     --color-text-primary:   #EDF0F4;
     --color-text-secondary: #B3BCC9;
@@ -260,5 +263,5 @@
     --shadow-sm:  0 1px 3px rgba(0, 0, 0, 0.5);
     --shadow-md:  0 4px 12px rgba(0, 0, 0, 0.5);
     --shadow-lg:  0 16px 40px rgba(0, 0, 0, 0.6);
-  }
+    --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.35);
 }

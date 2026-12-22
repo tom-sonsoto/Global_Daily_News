@@ -25,6 +25,7 @@ const html = fs.readFileSync(path.join(DOCS, "index.html"), "utf8");
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
 const tokens = fs.readFileSync(path.join(DOCS, "design-tokens.css"), "utf8");
+const themeScript = fs.readFileSync(path.join(DOCS, "theme.js"), "utf8");
 
 let so_test = 0;
 const asyncTests = [];
@@ -120,7 +121,59 @@ test("CSS: không gradient, không !important, không blur, không pill, có red
   assert.deepStrictEqual(thieu, [], "biến CSS chưa khai báo: " + thieu.join(", "));
   assert.ok(/@media \(max-width: 1023px\)/.test(css) && /@media \(max-width: 767px\)/.test(css), "thiếu breakpoint");
   assert.ok(/@media \(max-width: 430px\)/.test(css), "thiếu breakpoint cho máy nhỏ (≤430px)");
-  assert.ok(/prefers-color-scheme: dark/.test(tokens), "tokens thiếu dark mode");
+  assert.ok(/:root\[data-theme="dark"\]/.test(tokens) && /color-scheme:\s*dark/.test(tokens), "tokens thiếu dark mode");
+});
+
+function chayTheme({ saved = null, dark = false } = {}) {
+  const attrs = {};
+  const listeners = [];
+  const root = {
+    style: {},
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+  };
+  const storage = {
+    value: saved,
+    getItem(k) { return k === "theme" ? this.value : null; },
+    setItem(k, v) { if (k === "theme") this.value = v; },
+  };
+  const media = {
+    matches: dark,
+    addEventListener(k, fn) { if (k === "change") listeners.push(fn); },
+  };
+  const window = { localStorage: storage, matchMedia: () => media };
+  const sandbox = { window, document: { documentElement: root }, localStorage: storage, console };
+  vm.createContext(sandbox);
+  vm.runInContext(themeScript, sandbox);
+  return { api: window.DailyNewsTheme, attrs, storage, media, listeners };
+}
+
+test("Light/Dark/System: boot sớm, ghi nhớ và theo hệ thống", () => {
+  assert.ok(html.indexOf('<script src="theme.js"></script>') < html.indexOf('<link rel="stylesheet" href="design-tokens.css">'),
+    "theme.js phải tải trước CSS để tránh nháy giao diện");
+  assert.ok(/id="themeToggle"/.test(html) && /data-theme="dark"/.test(css), "thiếu nút hoặc selector dark");
+
+  const s = chayTheme({ dark: true });
+  assert.strictEqual(s.attrs["data-theme-preference"], "system");
+  assert.strictEqual(s.attrs["data-theme"], "dark");
+  s.media.matches = false;
+  s.listeners.forEach((fn) => fn());
+  assert.strictEqual(s.attrs["data-theme"], "light", "System phải theo đổi thay của hệ thống");
+
+  s.api.cycle();
+  assert.strictEqual(s.attrs["data-theme"], "light");
+  assert.strictEqual(s.storage.value, "light");
+  s.api.cycle();
+  assert.strictEqual(s.attrs["data-theme"], "dark");
+  assert.strictEqual(s.storage.value, "dark");
+  s.api.cycle();
+  assert.strictEqual(s.attrs["data-theme-preference"], "system");
+  assert.strictEqual(s.storage.value, "system");
+
+  const light = chayTheme({ saved: "light", dark: true });
+  assert.strictEqual(light.attrs["data-theme"], "light", "Light thủ công phải ghi đè hệ thống dark");
+  const dark = chayTheme({ saved: "dark", dark: false });
+  assert.strictEqual(dark.attrs["data-theme"], "dark", "Dark thủ công phải ghi đè hệ thống light");
 });
 
 test("không còn class cũ (dlbar, .seg, .item); nhãn phiên chỉ còn dạng S/C trong lịch sử", () => {
@@ -165,6 +218,27 @@ test("tương phản chữ đạt WCAG AA (4.5:1) trên mọi nền dùng thật
   // chữ trắng trên nền navy của nút chính và brand mark
   const brand = token("color-brand");
   assert.ok(contrast("#FFFFFF", brand) >= 4.5, "chữ trắng trên navy không đủ tương phản");
+});
+
+test("Dark tokens đạt WCAG AA trên nền thật", () => {
+  const block = /:root\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/.exec(tokens);
+  assert.ok(block, "thiếu khối token dark");
+  const lay = (name) => (new RegExp("--" + name + ":\\s*(#[0-9A-Fa-f]{6})").exec(block[1]) || [])[1];
+  const pairs = [
+    ["color-text-primary", "color-bg"], ["color-text-secondary", "color-bg"],
+    ["color-text-muted", "color-surface-alt"], ["color-text-faint", "color-surface-alt"],
+    ["color-link", "color-bg"], ["color-danger", "color-bg"],
+    ["color-warning", "color-surface-alt"], ["color-success", "color-bg"],
+    ["color-on-brand", "color-brand"], ["color-pill-morning-ink", "color-pill-morning-bg"],
+    ["color-pill-afternoon-ink", "color-pill-afternoon-bg"], ["color-stale-ink", "color-stale-bg"],
+    ["color-mark-ink", "color-mark"], ["color-gold", "color-surface"],
+  ];
+  pairs.forEach(([fg, bg]) => {
+    const foreground = lay(fg), background = lay(bg);
+    assert.ok(foreground && background, "thiếu token dark " + fg + " / " + bg);
+    assert.ok(contrast(foreground, background) >= 4.5,
+      fg + " trên " + bg + " chỉ đạt " + contrast(foreground, background).toFixed(2) + ":1");
+  });
 });
 
 /* ================= 2. Sandbox chạy JavaScript ================= */
