@@ -52,6 +52,11 @@ on:
         required: false
         default: ""
         type: string
+      review_file:
+        description: "Review JSON allow-list để đối chiếu và chỉ ghi các keep đã duyệt"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -288,7 +293,7 @@ jobs:
       - name: Cai dat thu vien Python
         run: pip install -r requirements-dev.txt
       - name: Kiem thu
-        run: python -m pytest -q tests/test_backfill_uae_live.py tests/test_backfill_uae_news.py tests/test_uae_sources.py tests/test_uae_metadata.py tests/test_backfill_safety.py tests/test_archive.py tests/test_pdf_report.py tests/test_source_registry.py tests/test_warm_and_prompt.py tests/test_workflows.py
+        run: python -m pytest -q tests/test_backfill_uae_live.py tests/test_uae_review_apply.py tests/test_backfill_uae_news.py tests/test_uae_sources.py tests/test_uae_metadata.py tests/test_backfill_safety.py tests/test_archive.py tests/test_pdf_report.py tests/test_source_registry.py tests/test_warm_and_prompt.py tests/test_workflows.py
       - name: Chay backfill UAE that
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -299,6 +304,7 @@ jobs:
           TOI_DA_MOI_NGAY: ${{ inputs.toi_da_moi_ngay }}
           SO_TRANG_TOI_DA: ${{ inputs.so_trang_toi_da }}
           PHIEN: ${{ inputs.phien }}
+          REVIEW_FILE: ${{ inputs.review_file }}
         run: |
           args=(
             --ngay-cap-nhat "$NGAY_CAP_NHAT"
@@ -309,6 +315,7 @@ jobs:
           )
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           if [ "$PHIEN" != "auto" ]; then args+=(--phien "$PHIEN"); fi
+          if [ -n "$REVIEW_FILE" ]; then args+=(--review-file "$REVIEW_FILE"); fi
           set -o pipefail
           python -u tools/backfill_uae_live.py "${args[@]}" 2>&1 | tee uae_backfill_report.log
       - name: Luu artifact va bao cao

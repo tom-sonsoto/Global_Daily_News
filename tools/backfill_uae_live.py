@@ -34,6 +34,7 @@ import dedup  # noqa: E402
 import source_registry as sr  # noqa: E402
 import uae_sources as us  # noqa: E402
 import uae_metadata as um  # noqa: E402
+from tools import uae_review_apply  # noqa: E402
 from signal_filter import giu_theo_chinh_sach, phan_loai, tai_cau_hinh  # noqa: E402
 
 MUI_GIO_VN = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -262,6 +263,7 @@ def thu_thap_live(
     in_log: Log = print,
     ngay_duoc_phep: Optional[set] = None,
     http_get_xml: Optional[HttpGet] = None,
+    review_plan: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, List[Dict[str, Any]]], Dict[str, Any]]:
     """Thu thập live, lọc đúng tập ngày VN và chỉ giữ ngày đăng hợp lệ.
 
@@ -278,6 +280,10 @@ def thu_thap_live(
     env = dict(os.environ) if env is None else dict(env)
     ds_nguon = _nguon_live(env) if nguon is None else nguon
     cfg = tai_cau_hinh()
+    review_rows_by_day: Dict[str, List[Dict[str, Any]]] = {}
+    if review_plan is not None:
+        for row in uae_review_apply.approved_rows(review_plan):
+            review_rows_by_day.setdefault(row["day"], []).append(row)
     ung_vien: List[Dict[str, Any]] = []
     tk: Dict[str, Any] = {
         "nguon": {}, "loi_nguon": [], "doc": 0, "thieu_ngay_dang": 0,
@@ -314,6 +320,20 @@ def thu_thap_live(
                     continue
             elif not (bat_dau <= ngay <= ket_thuc):
                 tk["ngoai_khoang"] += 1
+                continue
+            if review_plan is not None:
+                # Review mode is an exact allow-list.  Do not let the ordinary
+                # section/editorial policy or fuzzy dedup discard an approved
+                # key before reconciliation has a chance to see it.
+                it = us._thanh_tin_kho(t, source_type=source.source_type)
+                it["_source_id"] = source.source_id
+                it["_ngay_muc"] = ngay.isoformat()
+                matches = uae_review_apply.matching_rows(it, review_rows_by_day)
+                if not matches:
+                    tk["ngoai_review"] = tk.get("ngoai_review", 0) + 1
+                    continue
+                it["_review_index"] = matches[0]["review_index"]
+                ung_vien.append(it)
                 continue
             trung_muc = us.tim_chuyen_muc_bi_loai(t, loai_muc)
             if trung_muc:
@@ -390,6 +410,18 @@ def thu_thap_live(
         tk["nguon"][s.source_id]["sitemap"] = st
         tk["nguon"][s.source_id]["doc"] += len(stin)
         xu_ly_tin(s, stin)
+
+    if review_plan is not None:
+        # Keep all exact review matches, including duplicates from API and
+        # sitemap.  reconcile() chooses one canonical item per approved row;
+        # no fuzzy or stored-history deletion happens in this collector.
+        theo_ngay: Dict[str, List[Dict[str, Any]]] = {}
+        for it in ung_vien:
+            theo_ngay.setdefault(it["_ngay_muc"], []).append(it)
+        for ds in theo_ngay.values():
+            ds.sort(key=lambda x: (x.get("published_at") or x.get("published_date") or ""), reverse=True)
+        tk["review_matched"] = sum(len(ds) for ds in theo_ngay.values())
+        return theo_ngay, tk
 
     # Khử trùng trong lần thu thập theo từng ngày, không để một bài ở ngày
     # khác làm mất bài lịch sử cần bù.  Sau đó chỉ so với kho của đúng ngày.
@@ -608,6 +640,9 @@ def _bao_cao(tk: Dict[str, Any]) -> Dict[str, Any]:
         "ngay_thieu": tk.get("ngay_thieu", []),
         "pdf_da_tao": tk.get("pdf_da_tao", 0),
         "loi_pdf": tk.get("loi_pdf", []),
+        "review": tk.get("review"),
+        "review_preserve_days": tk.get("review_preserve_days", []),
+        "review_write": tk.get("review_write"),
         "ngay": {
             d: {
                 "so_tin": len(ds),
@@ -636,14 +671,44 @@ def chay_live(
     http_get_xml: Optional[HttpGet] = None,
     backfilled_at: Optional[str] = None,
     phien: Optional[str] = None,
+    review_file: str = "",
 ) -> Dict[str, Any]:
-    """Chạy backfill thật; dry_run chỉ đọc nguồn và in báo cáo."""
+    """Chạy backfill thật; dry_run chỉ đọc nguồn và in báo cáo.
+
+    Khi ``review_file`` được chỉ định, phạm vi thu thập là phạm vi của dry-run
+    gốc trong review.  Phạm vi Dec 1–21 vẫn được ghi nhận riêng; ngày ngoài
+    review (như Dec 21) không được thêm tin mới.
+    """
     hom_nay = _ngay(ngay_cap_nhat)
-    tu = _ngay(tu_ngay) if tu_ngay else hom_nay
-    den = _ngay(den_ngay) if den_ngay else tu
-    _cac_ngay(tu, den)
+    review_plan = uae_review_apply.load_review(review_file) if review_file else None
+    if review_plan is not None:
+        source_range = review_plan["source"]["range"]
+        requested_range = review_plan["scope"]["requested_range"]
+        tu = _ngay(tu_ngay) if tu_ngay else _ngay(source_range[0])
+        den = _ngay(den_ngay) if den_ngay else _ngay(source_range[1])
+        requested = [tu.isoformat(), den.isoformat()]
+        if requested not in (source_range, requested_range):
+            raise ValueError(
+                f"reviewed range must be {source_range} or {requested_range}; got {requested}"
+            )
+        loc_tu, loc_den = _ngay(source_range[0]), _ngay(source_range[1])
+        cac_ngay = _cac_ngay(loc_tu, loc_den)
+        preserve_days = [
+            (tu + timedelta(days=i)).isoformat()
+            for i in range((den - tu).days + 1)
+            if not (loc_tu <= (tu + timedelta(days=i)) <= loc_den)
+        ]
+    else:
+        tu = _ngay(tu_ngay) if tu_ngay else hom_nay
+        den = _ngay(den_ngay) if den_ngay else tu
+        _cac_ngay(tu, den)
+        loc_tu, loc_den = tu, den
+        cac_ngay = _cac_ngay(tu, den)
+        preserve_days = []
     if toi_da_moi_ngay < 0:
         raise ValueError("toi_da_moi_ngay phải >= 0")
+    if review_plan is not None and toi_da_moi_ngay:
+        raise ValueError("reviewed apply phải giữ đủ mọi keep; không dùng giới hạn tối đa/ngày")
     if phien is not None and phien not in archive.TEN_PHIEN:
         raise ValueError("phien phải là sang hoặc chieu")
     backfilled_at = backfilled_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -651,15 +716,26 @@ def chay_live(
     # nó không được mở rộng phạm vi sang một ngày ngoài yêu cầu.  Nếu không có
     # khoảng nào, tu/den đều mặc định bằng ngay_cap_nhat nên hành vi thường ngày
     # vẫn được giữ nguyên.
-    cac_ngay = _cac_ngay(tu, den)
-    loc_tu, loc_den = tu, den
     # Lọc theo đúng khoảng rồi chỉ giữ đúng tập ngày được yêu cầu.
     theo_ngay, tk = thu_thap_live(
         loc_tu.isoformat(), loc_den.isoformat(), http_get=http_get, nguon=nguon,
         env=env, so_trang_toi_da=so_trang_toi_da, in_log=in_log, ngay_duoc_phep=set(cac_ngay),
-        http_get_xml=http_get_xml,
+        http_get_xml=http_get_xml, review_plan=review_plan,
     )
     theo_ngay = {d: ds for d, ds in theo_ngay.items() if d in cac_ngay}
+    review_result = None
+    items_for_write = theo_ngay
+    if review_plan is not None:
+        review_result = uae_review_apply.reconcile(review_plan, theo_ngay, archive.DATA_DIR)
+        tk["review"] = review_result["report"]
+        theo_ngay = review_result["selected_by_day"]
+        items_for_write = review_result["write_by_day"]
+        if not review_result["report"]["complete"] and not dry_run:
+            raise RuntimeError(
+                "Review reconciliation incomplete; no data/PDF write: "
+                f"{len(review_result['report']['missing'])} missing, "
+                f"{len(review_result['report']['invalid'])} invalid"
+            )
     tk.update({
         "che_do": "LIVE_DRY_RUN" if dry_run else "LIVE_GHI_KHO",
         "backfilled_at": backfilled_at,
@@ -667,6 +743,7 @@ def chay_live(
         "theo_ngay": theo_ngay, "ung_dung": sum(len(ds) for ds in theo_ngay.values()),
         "da_them": 0, "ngay_thay_doi": [], "ngay_thieu": [d for d in cac_ngay if not theo_ngay.get(d)],
         "pdf_da_tao": 0, "loi_pdf": [],
+        "review_preserve_days": preserve_days,
     })
     if dry_run:
         in_log("\nBÁO CÁO LIVE DRY-RUN — KHÔNG GỌI AI, KHÔNG GHI KHO/PDF")
@@ -678,30 +755,44 @@ def chay_live(
         goi_gemini = _goi_gemini_mac_dinh()
     if goi_gemini is None:
         in_log("  ⚠️ Thiếu GEMINI_API_KEY: vẫn lưu metadata, tóm tắt VN sẽ được sửa ở lần sau.")
-    for ngay in cac_ngay:
-        items = list(theo_ngay.get(ngay, []))
-        if not items:
-            continue
-        items.sort(key=lambda x: (x.get("published_at") or x.get("published_date") or ""), reverse=True)
-        if toi_da_moi_ngay and len(items) > toi_da_moi_ngay:
-            tk.setdefault("vuot_gioi_han", 0)
-            tk["vuot_gioi_han"] += len(items) - toi_da_moi_ngay
-            items = items[:toi_da_moi_ngay]
-        _tom_tat_ai(items, goi_gemini, in_log)
-        df_uae = pd.DataFrame([_dong_uae(it) for it in items])
-        rong = pd.DataFrame()
-        truoc = _dem_tin_ngay(ngay)
-        archive.luu_ban_tin(
-            rong, rong, rong, rong, rong, df_uae=df_uae,
-            gio_hien_thi=_gio_hien_thi_cho_ngay(ngay), ngay=ngay, phien=_phien_cho_ngay(ngay, phien),
-            gio_mediastack_la_vn=True, cap_nhat_gio=False, backfilled_at=backfilled_at,
+    if review_result is not None:
+        # Only missing approved records are summarized/written.  In particular,
+        # do not run the whole-store translation pass: it can modify old items.
+        for ngay, items in sorted(items_for_write.items()):
+            if items:
+                _tom_tat_ai(items, goi_gemini, in_log)
+        write_result = uae_review_apply.apply_reviewed(
+            review_plan, review_result, archive.DATA_DIR, backfilled_at,
+            edition=phien, preserve_days=preserve_days,
         )
-        them = max(0, _dem_tin_ngay(ngay) - truoc)
-        tk["da_them"] += them
-        if them:
-            tk["ngay_thay_doi"].append(ngay)
+        tk["da_them"] = write_result["added"]
+        tk["ngay_thay_doi"] = write_result["days"]
+        tk["review_write"] = write_result
+    else:
+        for ngay in cac_ngay:
+            items = list(theo_ngay.get(ngay, []))
+            if not items:
+                continue
+            items.sort(key=lambda x: (x.get("published_at") or x.get("published_date") or ""), reverse=True)
+            if toi_da_moi_ngay and len(items) > toi_da_moi_ngay:
+                tk.setdefault("vuot_gioi_han", 0)
+                tk["vuot_gioi_han"] += len(items) - toi_da_moi_ngay
+                items = items[:toi_da_moi_ngay]
+            _tom_tat_ai(items, goi_gemini, in_log)
+            df_uae = pd.DataFrame([_dong_uae(it) for it in items])
+            rong = pd.DataFrame()
+            truoc = _dem_tin_ngay(ngay)
+            archive.luu_ban_tin(
+                rong, rong, rong, rong, rong, df_uae=df_uae,
+                gio_hien_thi=_gio_hien_thi_cho_ngay(ngay), ngay=ngay, phien=_phien_cho_ngay(ngay, phien),
+                gio_mediastack_la_vn=True, cap_nhat_gio=False, backfilled_at=backfilled_at,
+            )
+            them = max(0, _dem_tin_ngay(ngay) - truoc)
+            tk["da_them"] += them
+            if them:
+                tk["ngay_thay_doi"].append(ngay)
     if tk["ngay_thay_doi"]:
-        if goi_gemini is not None:
+        if goi_gemini is not None and review_result is None:
             try:
                 from translate_en import dich_kho_luu_tru
                 dich_kho_luu_tru(
@@ -712,10 +803,13 @@ def chay_live(
                 in_log(f"  ⚠️ Bỏ qua bước dịch sau bù: {e}")
         for ngay in tk["ngay_thay_doi"]:
             try:
-                if phien is None:
+                pdf_phien = phien
+                if review_result is not None:
+                    pdf_phien = write_result["editions"].get(ngay)
+                if pdf_phien is None:
                     tk["pdf_da_tao"] += _xuat_pdf_cho_ngay(ngay, in_log)
                 else:
-                    tk["pdf_da_tao"] += _xuat_pdf_cho_ngay(ngay, in_log, phien=phien)
+                    tk["pdf_da_tao"] += _xuat_pdf_cho_ngay(ngay, in_log, phien=pdf_phien)
             except Exception as e:
                 tk["loi_pdf"].append({"ngay": ngay, "loi": str(e)[:300]})
                 in_log(f"  ❌ Không dựng được PDF {ngay}: {e}")
@@ -735,12 +829,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--toi-da-moi-ngay", type=int, default=0, help="Tối đa tin mới/ngày; 0 = không giới hạn")
     p.add_argument("--so-trang-toi-da", type=int, default=12, help="Số trang Gulf News tối đa, theo limit cấu hình")
     p.add_argument("--phien", choices=("sang", "chieu"), default="", help="Chọn rõ phiên sáng/chiều khi ghi kho")
+    p.add_argument(
+        "--review-file", default="",
+        help="Review JSON allow-list; chỉ ghi các keep đã đối chiếu metadata mới",
+    )
     args = p.parse_args(argv)
     try:
         tk = chay_live(
             args.ngay_cap_nhat, args.tu_ngay, args.den_ngay, dry_run=args.dry_run,
             toi_da_moi_ngay=args.toi_da_moi_ngay, so_trang_toi_da=args.so_trang_toi_da,
-            phien=args.phien or None,
+            phien=args.phien or None, review_file=args.review_file,
         )
     except Exception as e:
         print(f"❌ {e}", file=sys.stderr)
