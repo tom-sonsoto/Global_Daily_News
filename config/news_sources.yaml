@@ -101,7 +101,7 @@ sources:
     market: UAE
     language: en
     source_type: api
-    api_endpoint: "https://www.khaleejtimes.com/contentapi/v1/infinitestories/uae?story_flag=false"
+    api_endpoint: "https://www.khaleejtimes.com/contentapi/v1/searchadvancestories?section-name=Business&sort=latest-published&limit=14&offset=0"
     api_key_env: ""
     enabled: true
     priority: 1
@@ -124,8 +124,9 @@ sources:
         # Chưa chứng minh daily=ngày đăng gốc; lastmod chỉ là cập nhật.
         daily_date_is_publication: false
     note: >-
-      Cấu trúc đã thấy trong phản hồi mẫu (status/data[]). Link bài = base + slug là SUY RA (phản hồi mẫu không có trường
-      url). ĐIỀU KHOẢN: chưa tìm thấy trang điều khoản sử dụng (chỉ có Privacy Notice) -> CHƯA XÁC MINH; robots.txt đã đọc.
+      Endpoint công khai do người dùng cung cấp, chỉ lấy chuyên mục Business. Mẫu phản hồi có status:true và data.stories;
+      mỗi story có url trực tiếp, subheadline và first_published_at. Adapter vẫn hỗ trợ data[] cũ và fallback base + slug
+      khi thiếu url. ĐIỀU KHOẢN: chưa tìm thấy trang điều khoản sử dụng (chỉ có Privacy Notice) -> CHƯA XÁC MINH; robots.txt đã đọc.
   - {source_id: uae_gov_portal, source_name: UAE Government News, country: UAE, market: UAE, language: en, source_type: website,
      api_endpoint: "", api_key_env: UAE_GOV_API_KEY, enabled: false, priority: 1, polling_interval: "", rate_limit: "",
      reliability_score: null, attribution_url: ""}

@@ -277,11 +277,12 @@ class GulfNewsAdapter(Adapter):
 
 
 class KhaleejTimesAdapter(Adapter):
-    """https://www.khaleejtimes.com/contentapi/v1/infinitestories/uae?story_flag=false
-    Cấu trúc (đã thấy trong phản hồi mẫu): {status, message, data:[{id, headline, slug, seo{meta_description},
-    author_name, first_published_at, last_published_at (epoch ms), sections[{name, slug}]}]}.
-    Phản hồi mẫu KHÔNG có trường url: link = https://www.khaleejtimes.com/ + slug (đã bỏ utm) — SUY RA, chưa kiểm chứng
-    bằng cách mở link; tools/kiem_tra_nguon.py kiểm tra bước này.
+    """Đọc cả hai phản hồi công khai của Khaleej Times.
+
+    Định dạng cũ: ``data`` là mảng story. Endpoint ``searchadvancestories``
+    mới hơn trả ``data`` là object chứa ``stories``; mỗi story có thể có
+    ``url`` trực tiếp, ``subheadline`` và epoch milliseconds cho ngày đăng.
+    Khi không có ``url``, vẫn dùng base_url + slug và đánh dấu ``link_suy_ra``.
     """
     source_id = "uae_khaleej_times"
     source_name = "Khaleej Times"
@@ -293,9 +294,10 @@ class KhaleejTimesAdapter(Adapter):
             raise NguonLoi("cau_truc", "phản hồi không phải đối tượng JSON")
         if raw.get("status") not in (None, "success", "ok", True):
             raise NguonLoi("cau_truc", f"status={raw.get('status')!r}, message={str(raw.get('message'))[:80]!r}")
-        ds = raw.get("data")
+        data = raw.get("data")
+        ds = data.get("stories") if isinstance(data, dict) else data
         if not isinstance(ds, list):
-            raise NguonLoi("cau_truc", "không tìm thấy mảng 'data'")
+            raise NguonLoi("cau_truc", "không tìm thấy mảng 'data' hoặc 'data.stories'")
         tin: List[TinTho] = []
         bo = 0
         for b in ds:
@@ -313,8 +315,9 @@ class KhaleejTimesAdapter(Adapter):
                 iso, co_so = doi_thoi_gian(_lay(b, "last_published_at", "content_updated_at")), "updated"
             ma = _lay(b, "id", "story_content_id") or link
             muc = [str(s.get("name") or s.get("display_name") or "") for s in (b.get("sections") or []) if isinstance(s, dict)]
+            mo_ta = _lay(seo, "meta_description", "meta-description") or _lay(b, "subheadline", "summary")
             tin.append(TinTho(self.source_id, self.source_name, f"kt:{ma}", tieu_de, link,
-                              lam_sach_van_ban(_lay(seo, "meta_description", "meta-description")),
+                              lam_sach_van_ban(mo_ta),
                               lam_sach_van_ban(b.get("author_name"), 120), iso, co_so if iso else "published",
                               [m for m in muc if m], suy_ra))
         return tin, bo
