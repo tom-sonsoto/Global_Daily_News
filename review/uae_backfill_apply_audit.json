@@ -10,7 +10,8 @@
     "apply_run_id": 50967816115,
     "apply_job_id": 157345631165,
     "apply_commit": "ddf12cf405da3db1095fa0cd3b908de931ee2d1c",
-    "guard_code_commit": "15f6dff"
+    "guard_code_commit": "15f6dff2d3d42ab3d6d18632786e28c839445c92",
+    "timestamp_correction_commit": "3628ec2b579a4464d429b9db01e7d25f57b56837"
   },
   "dry_run": {
     "conclusion": "success",
@@ -41,6 +42,8 @@
     "non_uae_items_changed": 0,
     "dec_21_data_unchanged": true,
     "dec_21_pdf_unchanged": true,
+    "dec_21_index_unchanged": true,
+    "unrelated_index_days_changed": [],
     "daily_uae_counts": {
       "2026-12-01": {
         "before_uae_items": 8,
