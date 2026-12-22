@@ -122,17 +122,24 @@ jobs:
               },
           }
           raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+          digest = hashlib.sha256(raw_json).hexdigest()
           encoded = base64.b64encode(zlib.compress(raw_json, 9)).decode("ascii")
           chunks = [encoded[i:i + 3000] for i in range(0, len(encoded), 3000)]
           if len(chunks) > 40:
               raise RuntimeError(f"Need {len(chunks)} chunks; review job capacity is 40")
           Path("/tmp/uae_review_chunks.json").write_text(json.dumps({
-              "sha256": hashlib.sha256(raw_json).hexdigest(),
+              "kind": "uae_review_chunk_manifest",
+              "source_run_id": 50962919091,
+              "source_job_id": job_id,
+              "candidate_count": total,
+              "total_chunks": len(chunks),
+              "sha256": digest,
               "raw_bytes": len(raw_json),
               "encoded_bytes": len(encoded),
+              "chunk_size": 3000,
               "chunks": chunks,
           }), encoding="utf-8")
-          print(f"Prepared {total} candidates in {len(chunks)} chunks; raw JSON SHA256 {hashlib.sha256(raw_json).hexdigest()}")
+          print(f"Prepared {total} candidates in {len(chunks)} chunks; raw JSON SHA256 {digest}")
           PY
       - name: Emit review chunks 1
         env:
@@ -141,9 +148,16 @@ jobs:
         run: |
           python - <<'PY'
           import json, os
-          chunks = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))["chunks"]
+          manifest = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))
+          chunks = manifest["chunks"]
           for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
-              print(f"::notice title=UAE.review.chunk.{i:03d}::{chunks[i]}")
+              message = json.dumps({
+                  "sequence": i, "total_chunks": manifest["total_chunks"],
+                  "candidate_count": manifest["candidate_count"], "sha256": manifest["sha256"],
+                  "chunk": chunks[i],
+              }, separators=(",", ":"))
+              assert len(message) < 4096
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{message}")
           PY
       - name: Emit review chunks 2
         env:
@@ -152,9 +166,16 @@ jobs:
         run: |
           python - <<'PY'
           import json, os
-          chunks = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))["chunks"]
+          manifest = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))
+          chunks = manifest["chunks"]
           for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
-              print(f"::notice title=UAE.review.chunk.{i:03d}::{chunks[i]}")
+              message = json.dumps({
+                  "sequence": i, "total_chunks": manifest["total_chunks"],
+                  "candidate_count": manifest["candidate_count"], "sha256": manifest["sha256"],
+                  "chunk": chunks[i],
+              }, separators=(",", ":"))
+              assert len(message) < 4096
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{message}")
           PY
       - name: Emit review chunks 3
         env:
@@ -163,9 +184,16 @@ jobs:
         run: |
           python - <<'PY'
           import json, os
-          chunks = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))["chunks"]
+          manifest = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))
+          chunks = manifest["chunks"]
           for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
-              print(f"::notice title=UAE.review.chunk.{i:03d}::{chunks[i]}")
+              message = json.dumps({
+                  "sequence": i, "total_chunks": manifest["total_chunks"],
+                  "candidate_count": manifest["candidate_count"], "sha256": manifest["sha256"],
+                  "chunk": chunks[i],
+              }, separators=(",", ":"))
+              assert len(message) < 4096
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{message}")
           PY
       - name: Emit review chunks 4
         env:
@@ -174,9 +202,16 @@ jobs:
         run: |
           python - <<'PY'
           import json, os
-          chunks = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))["chunks"]
+          manifest = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))
+          chunks = manifest["chunks"]
           for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
-              print(f"::notice title=UAE.review.chunk.{i:03d}::{chunks[i]}")
+              message = json.dumps({
+                  "sequence": i, "total_chunks": manifest["total_chunks"],
+                  "candidate_count": manifest["candidate_count"], "sha256": manifest["sha256"],
+                  "chunk": chunks[i],
+              }, separators=(",", ":"))
+              assert len(message) < 4096
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{message}")
           PY
       - name: Emit review chunks 5
         env:
@@ -185,9 +220,16 @@ jobs:
         run: |
           python - <<'PY'
           import json, os
-          chunks = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))["chunks"]
+          manifest = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))
+          chunks = manifest["chunks"]
           for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
-              print(f"::notice title=UAE.review.chunk.{i:03d}::{chunks[i]}")
+              message = json.dumps({
+                  "sequence": i, "total_chunks": manifest["total_chunks"],
+                  "candidate_count": manifest["candidate_count"], "sha256": manifest["sha256"],
+                  "chunk": chunks[i],
+              }, separators=(",", ":"))
+              assert len(message) < 4096
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{message}")
           PY
 
   offline-mock:
