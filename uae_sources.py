@@ -200,6 +200,33 @@ class Adapter:
         return chuan_hoa_url(u) or u, suy_ra
 
 
+def gulf_news_times(
+    story: Dict[str, Any], require_first: bool = False
+) -> Tuple[str, str, str]:
+    """Trả ``(ngày đăng, cơ sở, ngày cập nhật)`` của một story Gulf News.
+
+    Với luồng đọc chung, ``published-at`` vẫn là fallback khi không có trường
+    đầu tiên.  Với backfill lịch sử (`require_first=True`), chỉ chấp nhận
+    ``first-published-at``: API có thể dùng ``published-at`` cho lần xuất bản
+    lại của một live-blog, nên fallback đó không chứng minh ngày đăng đầu tiên.
+    ``last-published-at``, ``updated-at`` và ``content-updated-at`` chỉ được
+    trả như metadata cập nhật, không bao giờ được gán vào ``published_at``.
+    """
+    published = doi_thoi_gian(story.get("first-published-at"))
+    if not published and not require_first:
+        published = doi_thoi_gian(story.get("published-at"))
+    updated = doi_thoi_gian(_lay(
+        story, "last-published-at", "updated-at", "content-updated-at"
+    ))
+    if published:
+        basis = "published"
+    elif updated:
+        basis = "updated"
+    else:
+        basis = "unknown"
+    return published, basis, updated
+
+
 class GulfNewsAdapter(Adapter):
     """https://gulfnews.com/api/v1/collections/trending-stories?limit=100  (kiểu Quintype: items[].story{...}).
 
@@ -233,16 +260,19 @@ class GulfNewsAdapter(Adapter):
             if not tieu_de or not link:
                 bo += 1
                 continue
-            dang = _lay(story, "first-published-at", "published-at", "last-published-at")
-            iso, co_so = doi_thoi_gian(dang), "published"
-            if not iso:
-                iso, co_so = doi_thoi_gian(_lay(story, "updated-at")), "updated"
+            iso, co_so, updated = gulf_news_times(story)
+            if not iso and co_so == "updated":
+                # Tương thích luồng thu thập thường: legacy vẫn lưu timestamp
+                # cập nhật với time_basis='updated'.  Backfill và enrichment
+                # gọi gulf_news_times(require_first=True) và ghi đè lại nên không
+                # bao giờ kế thừa fallback này làm ngày đăng lịch sử.
+                iso = updated
             ma = _lay(story, "id", "story-content-id") or (ph.get("id") if isinstance(ph, dict) else None) or link
             mo_ta = _lay(story, "subheadline") or _lay(seo, "meta-description", "meta_description")
             muc = [str(s.get("name") or s.get("display-name") or "") for s in (story.get("sections") or []) if isinstance(s, dict)]
             tin.append(TinTho(self.source_id, self.source_name, f"gn:{ma}", tieu_de, link,
                               lam_sach_van_ban(mo_ta), lam_sach_van_ban(story.get("author-name"), 120), iso,
-                              co_so if iso else "published", [m for m in muc if m], suy_ra))
+                              co_so, [m for m in muc if m], suy_ra, updated_at=updated))
         return tin, bo
 
 

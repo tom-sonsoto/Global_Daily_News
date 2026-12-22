@@ -67,12 +67,25 @@ def _cac_ngay(tu_ngay: Any, den_ngay: Any) -> List[str]:
     return [(tu_ngay + timedelta(days=i)).isoformat() for i in range((den_ngay - tu_ngay).days + 1)]
 
 
-def _url_phan_trang(endpoint: str, offset: int, limit: int = 100) -> str:
+GULF_NEWS_API_FIELDS = ",".join((
+    "id", "headline", "slug", "first-published-at", "published-at",
+    "last-published-at", "updated-at", "content-created-at", "subheadline",
+    "author-name", "sections", "url", "story-content-id",
+))
+
+
+def _url_phan_trang(
+    endpoint: str, offset: int, limit: int = 100, fields: Optional[str] = None
+) -> str:
     if offset < 0 or not 1 <= limit <= 100:
         raise ValueError("offset/limit không hợp lệ")
     p = urlsplit(endpoint)
     q = dict(parse_qsl(p.query, keep_blank_values=True))
     q.update({"limit": str(limit), "offset": str(offset)})
+    if fields:
+        # Không phụ thuộc vào projection mặc định của API.  Đặc biệt cần
+        # first-published-at để phân biệt ngày đăng đầu tiên với lần xuất bản lại.
+        q["fields"] = fields
     return urlunsplit((p.scheme, p.netloc, p.path, urlencode(q), p.fragment))
 
 
@@ -112,10 +125,11 @@ def _nguon_live(env: Dict[str, str]) -> List[sr.Source]:
 
 
 def _doc_gulf_trang(ad: us.GulfNewsAdapter, raw: Any) -> Tuple[List[us.TinTho], int]:
-    """Đọc Gulf nhưng chỉ nhận first-published-at/published-at làm ngày đăng.
+    """Đọc Gulf cho backfill lịch sử, chỉ nhận ngày đăng đầu tiên.
 
-    Adapter chung có fallback `updated-at`; backfill lịch sử không được dùng
-    fallback đó vì sẽ gán nhầm ngày đăng.
+    ``published-at`` có thể là lần xuất bản lại của một live-blog; không được
+    dùng nó thay thế ``first-published-at`` khi trường đầu tiên bị thiếu.  Các
+    timestamp cập nhật chỉ đi vào ``updated_at`` và không tạo ngày đăng.
     """
     ket_qua: List[us.TinTho] = []
     bo = 0
@@ -123,18 +137,14 @@ def _doc_gulf_trang(ad: us.GulfNewsAdapter, raw: Any) -> Tuple[List[us.TinTho], 
         story = ph.get("story") if isinstance(ph, dict) and isinstance(ph.get("story"), dict) else ph
         tin, bo_moi = ad.phan_tich({"items": [ph]})
         bo += bo_moi
-        raw_gio = None
         if isinstance(story, dict):
-            raw_gio = story.get("first-published-at") or story.get("published-at")
-        iso = us.doi_thoi_gian(raw_gio)
+            iso, co_so, updated = us.gulf_news_times(story, require_first=True)
+        else:
+            iso, co_so, updated = "", "unknown", ""
         for t in tin:
-            if iso:
-                t.published_at = iso
-                t.time_basis = "published"
-            else:
-                # Không dùng updated-at/last-published-at để suy ra ngày đăng.
-                t.published_at = ""
-                t.time_basis = "updated"
+            t.published_at = iso
+            t.time_basis = co_so
+            t.updated_at = updated
             ket_qua.append(t)
     return ket_qua, bo
 
@@ -154,7 +164,9 @@ def _doc_gulf(
         # Chỉ dùng trang 100 mục theo cấu trúc API đã biết.  Không suy ra một
         # cơ chế offset theo số phần tử trả về khi chưa có bằng chứng phân trang.
         offset = so_trang * 100
-        url = _url_phan_trang(source.api_endpoint, offset, 100)
+        url = _url_phan_trang(
+            source.api_endpoint, offset, 100, fields=GULF_NEWS_API_FIELDS
+        )
         ma_http, raw = http_get(url)
         if ma_http != 200:
             raise us.NguonLoi("http", f"HTTP {ma_http} tại offset={offset}; không thử lách")
@@ -609,9 +621,13 @@ def chay_live(
     if phien is not None and phien not in archive.TEN_PHIEN:
         raise ValueError("phien phải là sang hoặc chieu")
     backfilled_at = backfilled_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
-    cac_ngay = sorted(set(_cac_ngay(tu, den) + [hom_nay.isoformat()]))
-    loc_tu, loc_den = min(tu, hom_nay), max(den, hom_nay)
-    # Lọc theo khoảng bao rồi chỉ giữ đúng tập ngày được yêu cầu.
+    # Khi có khoảng lịch sử tường minh, ngay_cap_nhat chỉ là nhãn của lần chạy;
+    # nó không được mở rộng phạm vi sang một ngày ngoài yêu cầu.  Nếu không có
+    # khoảng nào, tu/den đều mặc định bằng ngay_cap_nhat nên hành vi thường ngày
+    # vẫn được giữ nguyên.
+    cac_ngay = _cac_ngay(tu, den)
+    loc_tu, loc_den = tu, den
+    # Lọc theo đúng khoảng rồi chỉ giữ đúng tập ngày được yêu cầu.
     theo_ngay, tk = thu_thap_live(
         loc_tu.isoformat(), loc_den.isoformat(), http_get=http_get, nguon=nguon,
         env=env, so_trang_toi_da=so_trang_toi_da, in_log=in_log, ngay_duoc_phep=set(cac_ngay),

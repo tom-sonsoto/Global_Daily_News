@@ -30,7 +30,11 @@ def _source(source_id="uae_gulf_news"):
 
 
 def _gn_raw(items):
-    """items: (id, title, published_iso, updated_iso, co_published_field)."""
+    """items: (id, title, first_published_iso, updated_iso, co_published_field).
+
+    Khi có trường xuất bản, fixture mô phỏng cả một lần xuất bản lại muộn hơn
+    để kiểm tra adapter không nhầm hai timestamp này.
+    """
     ds = []
     for item_id, title, iso, updated_iso, co_published in items:
         story = {
@@ -39,7 +43,8 @@ def _gn_raw(items):
             "subheadline": "UAE economy investment market", "sections": [{"name": "Business"}],
         }
         if co_published:
-            story["published-at"] = _ms(iso)
+            story["first-published-at"] = _ms(iso)
+            story["published-at"] = _ms(updated_iso or iso)
         ds.append({"type": "story", "story": story})
     return {"items": ds}
 
@@ -74,6 +79,45 @@ def test_gulf_chi_dung_published_at_khong_dung_updated(tmp_path, monkeypatch):
     assert tk["thieu_ngay_dang"] == 1
 
 
+def test_gulf_backfill_khong_dung_published_at_khi_thieu_first():
+    raw = _gn_raw([
+        ("published-only", "Published again, original unknown",
+         "2026-12-20T10:00:00+00:00", "2026-12-21T10:00:00+00:00", True),
+    ])
+    del raw["items"][0]["story"]["first-published-at"]
+    tin, _ = live._doc_gulf_trang(us.GulfNewsAdapter("x"), raw)
+    assert tin[0].published_at == ""
+    assert tin[0].time_basis == "updated"
+    assert tin[0].updated_at == "2026-12-21T10:00:00+00:00"
+
+
+def test_explicit_range_does_not_include_update_day(tmp_path, monkeypatch):
+    data_dir = tmp_path / "data"
+    monkeypatch.setattr(live.archive, "DATA_DIR", str(data_dir))
+    monkeypatch.setattr(live.archive, "PDF_DIR", str(tmp_path / "pdf"))
+    raw = _gn_raw([
+        ("start", "Start of requested range", "2026-12-01T10:00:00+00:00", None, True),
+        ("end", "End of requested range", "2026-12-20T10:00:00+00:00", None, True),
+        ("outside", "Update day is outside range", "2026-12-21T10:00:00+00:00", None, True),
+    ])
+
+    def ai_khong_duoc_goi(_prompt):
+        raise AssertionError("dry-run không được gọi AI")
+
+    tk = live.chay_live(
+        "2026-12-21", "2026-12-01", "2026-12-20", dry_run=True,
+        http_get=FakeHttp({0: raw}), nguon=[_source()], env={},
+        goi_gemini=ai_khong_duoc_goi, lich_su=dedup.LichSu(), in_log=lambda _: None,
+        backfilled_at="2026-12-21T12:00:00+00:00",
+    )
+    assert set(tk["theo_ngay"]) == {"2026-12-01", "2026-12-20"}
+    assert tk["ung_dung"] == 2
+    assert tk["ngoai_khoang"] == 1
+    assert tk["ngay_cap_nhat"] == "2026-12-21"
+    assert not data_dir.exists()
+    assert not (tmp_path / "pdf").exists()
+
+
 def test_gulf_offset_tang_theo_so_muc_va_gioi_han_trang(monkeypatch):
     monkeypatch.setattr(live.time, "sleep", lambda _: None)
     page0 = _gn_raw([
@@ -87,6 +131,10 @@ def test_gulf_offset_tang_theo_so_muc_va_gioi_han_trang(monkeypatch):
     assert len(tin) == 200
     assert tk["trang"] == 2
     assert [parse_qs(urlsplit(u).query)["offset"] for u in http.urls] == [["0"], ["100"]]
+    for url in http.urls:
+        fields = parse_qs(urlsplit(url).query)["fields"][0].split(",")
+        assert "first-published-at" in fields
+        assert "headline" in fields and "slug" in fields
 
 
 def test_dry_run_khong_goi_ai_va_khong_ghi_kho(tmp_path, monkeypatch):

@@ -193,13 +193,13 @@ def bu_mock(
     den = _ngay(den_ngay) if den_ngay else tu
     _cac_ngay(tu, den)
     items, doc_tk = doc_mock_thu_muc(mock_dir)
-    # Chỉ báo cáo union của ngày cập nhật và khoảng bù; không tự ý thêm ngày
-    # giữa hai khoảng rời nhau. Giới hạn min/max chỉ dùng để kiểm tra khoảng.
-    cac_ngay = sorted(set(_cac_ngay(tu, den) + [hom_nay.isoformat()]))
-    loc_tu = min(tu, hom_nay)
-    loc_den = max(den, hom_nay)
+    # Khoảng lịch sử tường minh là phạm vi duy nhất.  ngay_cap_nhat chỉ là
+    # nhãn của lần chạy; không tự động thêm ngày cập nhật vào báo cáo bù.
+    # Khi không có khoảng, tu/den mặc định bằng hom_nay nên vẫn mô phỏng đúng
+    # một ngày cập nhật thường ngày.
+    cac_ngay = _cac_ngay(tu, den)
     theo_ngay, loc_tk = loc_theo_khoang(
-        items, loc_tu.isoformat(), loc_den.isoformat(), ngay_duoc_phep=set(cac_ngay)
+        items, tu.isoformat(), den.isoformat(), ngay_duoc_phep=set(cac_ngay)
     )
     ngay_mo_phong = []
     for ngay in cac_ngay:

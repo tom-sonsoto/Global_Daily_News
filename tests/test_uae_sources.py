@@ -97,11 +97,25 @@ def test_gulf_news_uu_tien_truong_url_cua_nguon_va_chi_nhan_dung_host():
     assert [t.link for t in tin] == ["https://gulfnews.com/business/x"] and bo == 1 and tin[0].link_suy_ra is False
 
 
+def test_gulf_news_first_published_beats_later_publication_and_update():
+    b = gn_bai("a", "Original publication", "x/y", gio="2026-12-19T05:00:00+00:00")
+    b["story"]["published-at"] = MS("2026-12-20T02:25:10+00:00")
+    b["story"]["last-published-at"] = MS("2026-12-20T02:25:10+00:00")
+    b["story"]["updated-at"] = MS("2026-12-21T09:00:00+00:00")
+    tin, _ = us.GulfNewsAdapter("x").phan_tich({"items": [b]})
+    assert tin[0].published_at == "2026-12-19T05:00:00+00:00"
+    assert tin[0].time_basis == "published"
+    assert tin[0].updated_at == "2026-12-20T02:25:10+00:00"
+
+
 def test_gulf_news_chi_co_updated_at_danh_dau_co_so_gio():
     b = gn_bai("a", "Some headline text", "x/y")
     del b["story"]["first-published-at"]
     tin, _ = us.GulfNewsAdapter("x").phan_tich({"items": [b]})
     assert tin[0].time_basis == "updated"
+    # Luồng thường giữ fallback legacy; backfill có test riêng chặn fallback này.
+    assert tin[0].published_at == "2026-12-19T05:00:00+00:00"
+    assert tin[0].updated_at == "2026-12-19T05:00:00+00:00"
 
 
 def test_gulf_news_tieu_de_du_phong_tu_seo_meta_title():

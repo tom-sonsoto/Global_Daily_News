@@ -121,6 +121,31 @@ def test_same_publisher_api_can_fill_only_missing_metadata():
     assert tk["da_giau_ngay_dang"] == 1
 
 
+def test_gulf_linked_story_update_timestamp_cannot_enrich_publication():
+    source = _source("uae_gulf_news")
+    link = "https://gulfnews.com/uae/example-1.500767060"
+    sitemap = f"""<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'>
+      <url><loc>{link}</loc><lastmod>2026-12-21T12:39:13+04:00</lastmod></url>
+      </urlset>""".encode()
+    api_raw = {"items": [{"story": {
+        "id": "root", "headline": "Root story", "slug": "uae/root-1.500700000",
+        "first-published-at": 1796000000000,
+        "linked-stories": {"linked": {
+            "story-content-id": "linked", "headline": "Linked story",
+            "slug": "uae/example-1.500767060", "url": link,
+            "last-published-at": 1797000000000,
+            "updated-at": 1797000000000,
+        }},
+    }}]}
+    api_tin = um.tin_json_de_quy(source, api_raw)
+    linked = next(t for t in api_tin if t.link == link)
+    assert linked.published_at == ""
+    assert linked.time_basis == "updated"
+    enriched, _ = um.giau_metadata(um.doc_sitemap(sitemap, source)[0], api_tin)
+    assert enriched[0].published_at == ""
+    assert enriched[0].time_basis == "updated"
+
+
 def test_naive_emirates_api_date_is_not_used_for_historical_enrichment():
     source = _source("uae_emirates247_trending")
     sitemap = b"""<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'>

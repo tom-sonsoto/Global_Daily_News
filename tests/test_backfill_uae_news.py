@@ -91,22 +91,24 @@ def test_bu_mock_bao_cao_du_ngay_yeu_cau():
     assert kq["ngay_cap_nhat"] == "2026-12-21"
     assert kq["tu_ngay"] == "2026-12-01"
     assert kq["den_ngay"] == "2026-12-20"
-    assert kq["tong_ngay"] == 21
+    assert kq["tong_ngay"] == 20
     theo_ngay = {x["ngay"]: x for x in kq["ngay_mo_phong"]}
     assert theo_ngay["2026-12-01"]["so_tin_mock"] == 1
     assert theo_ngay["2026-12-20"]["so_tin_mock"] == 1
-    # Hai tin mock thuộc 21/12 theo giờ VN; bản trùng link bị loại.
-    assert theo_ngay["2026-12-21"]["so_tin_mock"] == 2
+    # 21/12 chỉ là ngày chạy, không nằm trong khoảng 01–20/12.
+    assert "2026-12-21" not in theo_ngay
     assert theo_ngay["2026-12-02"]["so_tin_mock"] == 0
-    assert kq["loc"]["ngoai_khoang"] == 1
-    assert kq["loc"]["trung_lo"] == 1
+    # Ba bản ghi 21/12 (gồm một bản trùng link) và một bản 30/11 bị loại.
+    assert kq["loc"]["ngoai_khoang"] == 4
+    assert kq["loc"]["trung_lo"] == 0
 
 
 def test_bu_mock_khong_tu_y_them_ngay_giua_hai_khoang():
     kq = backfill.bu_mock(str(FIXTURE), "2026-12-21", "2026-12-01", "2026-12-01")
-    assert kq["tong_ngay"] == 2
-    assert [x["ngay"] for x in kq["ngay_mo_phong"]] == ["2026-12-01", "2026-12-21"]
-    assert kq["loc"]["ngoai_khoang"] == 2  # 20/12 và 30/11 đều bị loại
+    assert kq["tong_ngay"] == 1
+    assert [x["ngay"] for x in kq["ngay_mo_phong"]] == ["2026-12-01"]
+    # Chỉ một tin 01/12 được giữ; năm bản ghi còn lại đều ngoài khoảng.
+    assert kq["loc"]["ngoai_khoang"] == 5
 
 
 def test_cli_offline_khong_goi_mang_va_khong_ghi_kho(monkeypatch, capsys, tmp_path):

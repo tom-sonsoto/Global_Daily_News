@@ -390,6 +390,15 @@ def tin_json_de_quy(source: sr.Source, raw: Any) -> List[us.TinTho]:
             else:
                 payload = {"posts": [b]}
             tin, _ = ad.phan_tich(payload)
+            if source.source_id == "uae_gulf_news":
+                # Enrichment cũng phải dùng cùng quy tắc lịch sử như API chính:
+                # một linked-story chỉ có published-at/last-published-at không
+                # đủ bằng chứng để trở thành ngày đăng đầu tiên.
+                iso, co_so, updated = us.gulf_news_times(b, require_first=True)
+                for t in tin:
+                    t.published_at = iso
+                    t.time_basis = co_so
+                    t.updated_at = updated
             if source.source_id == "uae_emirates247_trending":
                 raw_gio = _lay_gio_api(b)
                 # Emirates trending pubDate có thể thiếu múi giờ.  Adapter
