@@ -97,11 +97,25 @@ def test_gulf_news_uu_tien_truong_url_cua_nguon_va_chi_nhan_dung_host():
     assert [t.link for t in tin] == ["https://gulfnews.com/business/x"] and bo == 1 and tin[0].link_suy_ra is False
 
 
+def test_gulf_news_first_published_beats_later_publication_and_update():
+    b = gn_bai("a", "Original publication", "x/y", gio="2026-12-19T05:00:00+00:00")
+    b["story"]["published-at"] = MS("2026-12-20T02:25:10+00:00")
+    b["story"]["last-published-at"] = MS("2026-12-20T02:25:10+00:00")
+    b["story"]["updated-at"] = MS("2026-12-21T09:00:00+00:00")
+    tin, _ = us.GulfNewsAdapter("x").phan_tich({"items": [b]})
+    assert tin[0].published_at == "2026-12-19T05:00:00+00:00"
+    assert tin[0].time_basis == "published"
+    assert tin[0].updated_at == "2026-12-20T02:25:10+00:00"
+
+
 def test_gulf_news_chi_co_updated_at_danh_dau_co_so_gio():
     b = gn_bai("a", "Some headline text", "x/y")
     del b["story"]["first-published-at"]
     tin, _ = us.GulfNewsAdapter("x").phan_tich({"items": [b]})
     assert tin[0].time_basis == "updated"
+    # Luồng thường giữ fallback legacy; backfill có test riêng chặn fallback này.
+    assert tin[0].published_at == "2026-12-19T05:00:00+00:00"
+    assert tin[0].updated_at == "2026-12-19T05:00:00+00:00"
 
 
 def test_gulf_news_tieu_de_du_phong_tu_seo_meta_title():
@@ -226,10 +240,10 @@ def test_chinh_sach_loc_off_giu_het_va_keep_only_mac_dinh_loai_tin_khong_tin_hie
 
 def test_dang_ky_hai_nguon_dung_endpoint_nguoi_dung_cung_cap():
     ds = {s.source_id: s for s in nguon_thu()}
-    assert ds["uae_gulf_news"].api_endpoint == "https://gulfnews.com/api/v1/collections/trending-stories?limit=100"
+    assert ds["uae_gulf_news"].api_endpoint == "https://gulfnews.com/api/v1/collections/latest-stories?limit=1000"
     assert ds["uae_khaleej_times"].api_endpoint == "https://www.khaleejtimes.com/contentapi/v1/infinitestories/uae?story_flag=false"
     for s in ds.values():
-        assert s.api_key_env == "" and s.params["verified"] is False and s.params["filter_policy"] == "keep_only"
+        assert s.api_key_env == "" and s.params["verified"] is False and s.params["filter_policy"] == "keep_relevant"
         assert "ĐIỀU KHOẢN" in s.note
 
 
@@ -281,3 +295,17 @@ def test_loai_theo_chuyen_muc_cua_bao_truoc_khi_xet_noi_dung(tmp_path):
     assert tieu_de not in [i["title"] for i in items]
     assert any(l["title"] == tieu_de and l["ly_do"] == "loai_muc_nguon:Cricket" for l in loai)
     assert any("central bank" in i["title"] for i in items)
+
+
+def test_loai_theo_duong_dan_chuyen_muc_khi_ten_chi_la_ipl(tmp_path):
+    """API thật có thể trả sections=[IPL] nhưng URL mang /sport/cricket/ipl."""
+    tieu_de = "Delhi Capitals name KL Rahul captain for IPL 2027"
+    b = gn_bai("c2", tieu_de, "sport/cricket/ipl/delhi-capitals")
+    b["story"]["sections"] = [{"name": "IPL", "section-url": "https://gulfnews.com/sport/cricket/ipl"}]
+    items, loai, _ = chay(
+        tmp_path,
+        kt=(200, {"status": "success", "data": []}),
+        gn=(200, {"items": [b]}),
+    )
+    assert items == []
+    assert [(x["title"], x["ly_do"]) for x in loai] == [(tieu_de, "loai_muc_nguon:sport")]

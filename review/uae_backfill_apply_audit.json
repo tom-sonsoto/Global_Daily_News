@@ -1,0 +1,350 @@
+{
+  "kind": "uae_reviewed_backfill_apply_audit",
+  "review_file": "review/uae_original_255_review.json",
+  "review_sha256": "367423fbca54d712e5c7ef87a019ce8dc4b27ffd7e9a4d0820ba8e887fb93c3b",
+  "source": {
+    "original_dry_run_id": 50962919091,
+    "original_job_id": 157329488675,
+    "reviewed_dry_run_id": 50967500687,
+    "reviewed_dry_run_job_id": 157344573667,
+    "apply_run_id": 50967816115,
+    "apply_job_id": 157345631165,
+    "apply_commit": "ddf12cf405da3db1095fa0cd3b908de931ee2d1c",
+    "guard_code_commit": "15f6dff2d3d42ab3d6d18632786e28c839445c92",
+    "timestamp_correction_commit": "3628ec2b579a4464d429b9db01e7d25f57b56837"
+  },
+  "dry_run": {
+    "conclusion": "success",
+    "strict_incomplete_reconciliation_guard": true,
+    "data_or_pdf_commit_step": "skipped"
+  },
+  "decisions": {
+    "remove": 65,
+    "keep": 189,
+    "edit": 1
+  },
+  "apply": {
+    "approved_keep": 189,
+    "added": 189,
+    "already_present_before_apply": 0,
+    "missing_approved": 0,
+    "unexpected_additions": 0,
+    "remove_rows_not_added": 65,
+    "pending_edit_rows": [
+      235
+    ],
+    "exact_day_id_link_duplicates": 0
+  },
+  "preservation": {
+    "pre_apply_uae_items": 244,
+    "post_apply_uae_items": 433,
+    "old_items_changed": 0,
+    "non_uae_items_changed": 0,
+    "dec_21_data_unchanged": true,
+    "dec_21_pdf_unchanged": true,
+    "dec_21_index_unchanged": true,
+    "unrelated_index_days_changed": [],
+    "daily_uae_counts": {
+      "2026-12-01": {
+        "before_uae_items": 8,
+        "after_uae_items": 18
+      },
+      "2026-12-02": {
+        "before_uae_items": 4,
+        "after_uae_items": 18
+      },
+      "2026-12-03": {
+        "before_uae_items": 8,
+        "after_uae_items": 14
+      },
+      "2026-12-04": {
+        "before_uae_items": 10,
+        "after_uae_items": 17
+      },
+      "2026-12-05": {
+        "before_uae_items": 1,
+        "after_uae_items": 14
+      },
+      "2026-12-06": {
+        "before_uae_items": 3,
+        "after_uae_items": 12
+      },
+      "2026-12-07": {
+        "before_uae_items": 10,
+        "after_uae_items": 23
+      },
+      "2026-12-08": {
+        "before_uae_items": 22,
+        "after_uae_items": 34
+      },
+      "2026-12-09": {
+        "before_uae_items": 18,
+        "after_uae_items": 27
+      },
+      "2026-12-10": {
+        "before_uae_items": 19,
+        "after_uae_items": 32
+      },
+      "2026-12-11": {
+        "before_uae_items": 14,
+        "after_uae_items": 24
+      },
+      "2026-12-12": {
+        "before_uae_items": 3,
+        "after_uae_items": 10
+      },
+      "2026-12-13": {
+        "before_uae_items": 5,
+        "after_uae_items": 14
+      },
+      "2026-12-14": {
+        "before_uae_items": 12,
+        "after_uae_items": 25
+      },
+      "2026-12-15": {
+        "before_uae_items": 15,
+        "after_uae_items": 29
+      },
+      "2026-12-16": {
+        "before_uae_items": 10,
+        "after_uae_items": 19
+      },
+      "2026-12-17": {
+        "before_uae_items": 21,
+        "after_uae_items": 29
+      },
+      "2026-12-18": {
+        "before_uae_items": 13,
+        "after_uae_items": 20
+      },
+      "2026-12-19": {
+        "before_uae_items": 6,
+        "after_uae_items": 9
+      },
+      "2026-12-20": {
+        "before_uae_items": 16,
+        "after_uae_items": 19
+      },
+      "2026-12-21": {
+        "before_uae_items": 26,
+        "after_uae_items": 26
+      }
+    }
+  },
+  "pdf": {
+    "regenerated_files": 60,
+    "changed_files": [
+      "docs/pdf/2026-12-01-sang-bi.pdf",
+      "docs/pdf/2026-12-01-sang-en.pdf",
+      "docs/pdf/2026-12-01-sang.pdf",
+      "docs/pdf/2026-12-02-sang-bi.pdf",
+      "docs/pdf/2026-12-02-sang-en.pdf",
+      "docs/pdf/2026-12-02-sang.pdf",
+      "docs/pdf/2026-12-03-sang-bi.pdf",
+      "docs/pdf/2026-12-03-sang-en.pdf",
+      "docs/pdf/2026-12-03-sang.pdf",
+      "docs/pdf/2026-12-04-sang-bi.pdf",
+      "docs/pdf/2026-12-04-sang-en.pdf",
+      "docs/pdf/2026-12-04-sang.pdf",
+      "docs/pdf/2026-12-05-sang-bi.pdf",
+      "docs/pdf/2026-12-05-sang-en.pdf",
+      "docs/pdf/2026-12-05-sang.pdf",
+      "docs/pdf/2026-12-06-sang-bi.pdf",
+      "docs/pdf/2026-12-06-sang-en.pdf",
+      "docs/pdf/2026-12-06-sang.pdf",
+      "docs/pdf/2026-12-07-sang-bi.pdf",
+      "docs/pdf/2026-12-07-sang-en.pdf",
+      "docs/pdf/2026-12-07-sang.pdf",
+      "docs/pdf/2026-12-08-sang-bi.pdf",
+      "docs/pdf/2026-12-08-sang-en.pdf",
+      "docs/pdf/2026-12-08-sang.pdf",
+      "docs/pdf/2026-12-09-sang-bi.pdf",
+      "docs/pdf/2026-12-09-sang-en.pdf",
+      "docs/pdf/2026-12-09-sang.pdf",
+      "docs/pdf/2026-12-10-sang-bi.pdf",
+      "docs/pdf/2026-12-10-sang-en.pdf",
+      "docs/pdf/2026-12-10-sang.pdf",
+      "docs/pdf/2026-12-11-sang-bi.pdf",
+      "docs/pdf/2026-12-11-sang-en.pdf",
+      "docs/pdf/2026-12-11-sang.pdf",
+      "docs/pdf/2026-12-12-sang-bi.pdf",
+      "docs/pdf/2026-12-12-sang-en.pdf",
+      "docs/pdf/2026-12-12-sang.pdf",
+      "docs/pdf/2026-12-13-sang-bi.pdf",
+      "docs/pdf/2026-12-13-sang-en.pdf",
+      "docs/pdf/2026-12-13-sang.pdf",
+      "docs/pdf/2026-12-14-sang-bi.pdf",
+      "docs/pdf/2026-12-14-sang-en.pdf",
+      "docs/pdf/2026-12-14-sang.pdf",
+      "docs/pdf/2026-12-15-sang-bi.pdf",
+      "docs/pdf/2026-12-15-sang-en.pdf",
+      "docs/pdf/2026-12-15-sang.pdf",
+      "docs/pdf/2026-12-16-sang-bi.pdf",
+      "docs/pdf/2026-12-16-sang-en.pdf",
+      "docs/pdf/2026-12-16-sang.pdf",
+      "docs/pdf/2026-12-17-sang-bi.pdf",
+      "docs/pdf/2026-12-17-sang-en.pdf",
+      "docs/pdf/2026-12-17-sang.pdf",
+      "docs/pdf/2026-12-18-sang-bi.pdf",
+      "docs/pdf/2026-12-18-sang-en.pdf",
+      "docs/pdf/2026-12-18-sang.pdf",
+      "docs/pdf/2026-12-19-sang-bi.pdf",
+      "docs/pdf/2026-12-19-sang-en.pdf",
+      "docs/pdf/2026-12-19-sang.pdf",
+      "docs/pdf/2026-12-20-chieu-bi.pdf",
+      "docs/pdf/2026-12-20-chieu-en.pdf",
+      "docs/pdf/2026-12-20-chieu.pdf"
+    ],
+    "outside_requested_days": [],
+    "timestamp_correction_files_rewritten": 0,
+    "timestamp_correction_reason": "PDF generator does not read published_at; VN display minute is unchanged"
+  },
+  "data": {
+    "changed_files": [
+      "docs/data/2026-12-01.json",
+      "docs/data/2026-12-02.json",
+      "docs/data/2026-12-03.json",
+      "docs/data/2026-12-04.json",
+      "docs/data/2026-12-05.json",
+      "docs/data/2026-12-06.json",
+      "docs/data/2026-12-07.json",
+      "docs/data/2026-12-08.json",
+      "docs/data/2026-12-09.json",
+      "docs/data/2026-12-10.json",
+      "docs/data/2026-12-11.json",
+      "docs/data/2026-12-12.json",
+      "docs/data/2026-12-13.json",
+      "docs/data/2026-12-14.json",
+      "docs/data/2026-12-15.json",
+      "docs/data/2026-12-16.json",
+      "docs/data/2026-12-17.json",
+      "docs/data/2026-12-18.json",
+      "docs/data/2026-12-19.json",
+      "docs/data/2026-12-20.json",
+      "docs/data/index.json"
+    ],
+    "metadata_only_rights_on_all_added": true,
+    "full_text_retrieved": false
+  },
+  "target_business_stories": [
+    {
+      "story_id": "gn:36dab1d7-d5f9-4a67-9162-eeed4cf0d707",
+      "title": "Beyond toll gates: Salik expands into parking, valet and digital payments",
+      "day": "2026-12-08",
+      "published_at": "2026-12-08T16:35:31.045Z",
+      "verified_first_published_at": "2026-12-08T16:35:31.045Z",
+      "report_published_at": "2026-12-08T16:35:31+00:00"
+    },
+    {
+      "story_id": "gn:69dedb0b-de77-41f2-a7d4-ef8de3047488",
+      "title": "ADNOC, TAQA reach major milestone in seawater project to supply Abu Dhabi oilfields",
+      "day": "2026-12-09",
+      "published_at": "2026-12-09T10:32:28.914Z",
+      "verified_first_published_at": "2026-12-09T10:32:28.914Z",
+      "report_published_at": "2026-12-09T10:32:28+00:00"
+    },
+    {
+      "story_id": "gn:4ff3f0b7-923c-4fcc-ab0a-c7f4afb8493e",
+      "title": "UAE’s first registered dollar stablecoin wins regional fintech award",
+      "day": "2026-12-10",
+      "published_at": "2026-12-10T08:14:44.876Z",
+      "verified_first_published_at": "2026-12-10T08:14:44.876Z",
+      "report_published_at": "2026-12-10T08:14:44+00:00"
+    },
+    {
+      "story_id": "gn:e54f6a1f-f475-42f1-a5f5-71f047aca97e",
+      "title": "ECB set to close tumultuous year with third rate hike",
+      "day": "2026-12-13",
+      "published_at": "2026-12-13T04:46:51.787Z",
+      "verified_first_published_at": "2026-12-13T04:46:51.787Z",
+      "report_published_at": "2026-12-13T04:46:51+00:00"
+    },
+    {
+      "story_id": "gn:a64c8f4a-b435-4dcb-b219-2e1fd21fdc4a",
+      "title": "Zero aircraft order cancellations, big plans for 2027: Boeing’s Middle East chief reflects on his first year",
+      "day": "2026-12-14",
+      "published_at": "2026-12-14T09:26:03.059Z",
+      "verified_first_published_at": "2026-12-14T09:26:03.059Z",
+      "report_published_at": "2026-12-14T09:26:03+00:00"
+    },
+    {
+      "story_id": "gn:3e10ef1c-77ac-4b40-811a-8d7ba26c3d42",
+      "title": "Strong market fundamentals sustain UAE property demand",
+      "day": "2026-12-16",
+      "published_at": "2026-12-16T13:57:27.773Z",
+      "verified_first_published_at": "2026-12-16T13:57:27.773Z",
+      "report_published_at": "2026-12-16T13:57:27+00:00"
+    },
+    {
+      "story_id": "gn:77491431-c4ad-4223-add1-51dbd5e67da7",
+      "title": "AD Ports delists from ADX after L'imad completes buyout",
+      "day": "2026-12-16",
+      "published_at": "2026-12-16T04:29:16.768Z",
+      "verified_first_published_at": "2026-12-16T04:29:16.768Z",
+      "report_published_at": "2026-12-16T04:29:16+00:00"
+    },
+    {
+      "story_id": "gn:6fe6928f-89ac-4d8e-a0ab-e7aff219fcd0",
+      "title": "ADNOC Gas to advance expansion in 2027 as it targets higher dividends",
+      "day": "2026-12-17",
+      "published_at": "2026-12-17T12:02:42.212Z",
+      "verified_first_published_at": "2026-12-17T12:02:42.212Z",
+      "report_published_at": "2026-12-17T12:02:42+00:00"
+    }
+  ],
+  "pending_edit": {
+    "review_index": 235,
+    "story_id": "gn:34107ac3-79e7-4d88-af75-a117553588b2",
+    "decision": "edit",
+    "canonical_url_verified": false,
+    "status": "excluded pending verified canonical URL",
+    "publisher_metadata": "malformed duplicated path and {{slug}} URL; no replacement URL established"
+  },
+  "tests": {
+    "targeted": "28 passed",
+    "full": "313 passed"
+  },
+  "final_pr_preservation_and_ci_repair": {
+    "baseline": "origin/main 69a8eb177386c60c27bcb485279cc8c7f798e383",
+    "dec_21": {
+      "status": "restored exactly from main after final PR diff review",
+      "unreviewed_additions_removed": 11,
+      "data_matches_main": true,
+      "pdfs_match_main": true,
+      "index_entry_matches_main": true
+    },
+    "dec_22": {
+      "data_and_pdfs_match_main": true,
+      "index_entry_matches_main": true
+    },
+    "dec_20": {
+      "old_items_changed": 0,
+      "approved_additions": 10
+    },
+    "ci_quality_repair": {
+      "failed_ci_run_id": 50969697774,
+      "failed_ci_job_id": 157351802368,
+      "missing_english_summaries_repaired": 6,
+      "story_ids": [
+        "wam:c3kz7go",
+        "wam:17k5nv0",
+        "wam:17kc39u",
+        "wam:17ke8ia",
+        "wam:3d0njx1n",
+        "wam:c3twpm8"
+      ],
+      "reviewed_records_with_complete_english_metadata": 189,
+      "pdf_regeneration_run_id": 50970272910,
+      "pdf_regeneration_job_id": 157353707119,
+      "pdf_files_regenerated": 12,
+      "pdf_engine": "WeasyPrint 70.0"
+    },
+    "local_validation": {
+      "pytest": "313 passed",
+      "frontend": "97 passed",
+      "data_quality_errors": 0,
+      "index_days": 22,
+      "declared_pdfs_missing": 0
+    }
+  }
+}

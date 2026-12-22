@@ -91,33 +91,38 @@ def test_bu_mock_bao_cao_du_ngay_yeu_cau():
     assert kq["ngay_cap_nhat"] == "2026-12-21"
     assert kq["tu_ngay"] == "2026-12-01"
     assert kq["den_ngay"] == "2026-12-20"
-    assert kq["tong_ngay"] == 21
+    assert kq["tong_ngay"] == 20
     theo_ngay = {x["ngay"]: x for x in kq["ngay_mo_phong"]}
     assert theo_ngay["2026-12-01"]["so_tin_mock"] == 1
     assert theo_ngay["2026-12-20"]["so_tin_mock"] == 1
-    # Hai tin mock thuộc 21/12 theo giờ VN; bản trùng link bị loại.
-    assert theo_ngay["2026-12-21"]["so_tin_mock"] == 2
+    # 21/12 chỉ là ngày chạy, không nằm trong khoảng 01–20/12.
+    assert "2026-12-21" not in theo_ngay
     assert theo_ngay["2026-12-02"]["so_tin_mock"] == 0
-    assert kq["loc"]["ngoai_khoang"] == 1
-    assert kq["loc"]["trung_lo"] == 1
+    # Ba bản ghi 21/12 (gồm một bản trùng link) và một bản 30/11 bị loại.
+    assert kq["loc"]["ngoai_khoang"] == 4
+    assert kq["loc"]["trung_lo"] == 0
 
 
 def test_bu_mock_khong_tu_y_them_ngay_giua_hai_khoang():
     kq = backfill.bu_mock(str(FIXTURE), "2026-12-21", "2026-12-01", "2026-12-01")
-    assert kq["tong_ngay"] == 2
-    assert [x["ngay"] for x in kq["ngay_mo_phong"]] == ["2026-12-01", "2026-12-21"]
-    assert kq["loc"]["ngoai_khoang"] == 2  # 20/12 và 30/11 đều bị loại
+    assert kq["tong_ngay"] == 1
+    assert [x["ngay"] for x in kq["ngay_mo_phong"]] == ["2026-12-01"]
+    # Chỉ một tin 01/12 được giữ; năm bản ghi còn lại đều ngoài khoảng.
+    assert kq["loc"]["ngoai_khoang"] == 5
 
 
-def test_cli_offline_khong_goi_mang_va_khong_ghi_kho(monkeypatch, capsys):
+def test_cli_offline_khong_goi_mang_va_khong_ghi_kho(monkeypatch, capsys, tmp_path):
     def khong_duoc_goi(*args, **kwargs):
         raise AssertionError("CLI offline không được gọi HTTP")
 
     monkeypatch.setattr(us, "http_get_rss", khong_duoc_goi)
     monkeypatch.setattr(us, "http_get_json", khong_duoc_goi)
+    # Kho thật có thể đã có dữ liệu sau backfill; cô lập CLI trong thư mục tạm
+    # để kiểm tra chính xác việc mock không tạo/ghi file.
+    monkeypatch.chdir(tmp_path)
     rc = backfill.main([
         "--ngay-cap-nhat", "2026-12-21", "--tu-ngay", "2026-12-01",
-        "--den-ngay", "2026-12-20", "--mock-dir", str(FIXTURE),
+        "--den-ngay", "2026-12-20", "--mock-dir", str(FIXTURE.resolve()),
     ])
     assert rc == 0
     out = capsys.readouterr().out
@@ -129,18 +134,24 @@ def test_cli_offline_khong_goi_mang_va_khong_ghi_kho(monkeypatch, capsys):
     assert not Path("docs/pdf/2026-12-01").exists()
 
 
-def test_workflow_chi_mock_khong_deploy_va_nguon_google_van_tat():
+def test_workflow_co_mock_va_live_rieng_biet_va_nguon_google_van_tat():
     path = Path(__file__).parents[1] / ".github" / "workflows" / "cap_nhat_bu_uae.yml"
     text = path.read_text()
     bp = yaml.safe_load(text)
     on = bp.get("on", bp.get(True))
     inputs = on["workflow_dispatch"]["inputs"]
-    assert {"ngay_cap_nhat", "tu_ngay", "den_ngay"} <= set(inputs)
+    assert {"che_do", "ngay_cap_nhat", "tu_ngay", "den_ngay", "dry_run"} <= set(inputs)
+    assert inputs["che_do"]["options"] == ["mock", "live"]
+    assert inputs["dry_run"]["default"] is True
     assert "tools/backfill_uae_news.py" in text
+    assert "tools/backfill_uae_live.py" in text
     assert "deploy-pages" not in text
     assert "upload-pages-artifact" not in text
-    assert "GEMINI_API_KEY" not in text
     assert "backfill_pdfs" not in text
+    mock_job = yaml.safe_dump(bp["jobs"]["offline-mock"])
+    live_job = yaml.safe_dump(bp["jobs"]["live-backfill"])
+    assert "GEMINI_API_KEY" not in mock_job
+    assert "GEMINI_API_KEY" in live_job
     config = yaml.safe_load((Path(__file__).parents[1] / "config" / "news_sources.yaml").read_text())
     google = next(x for x in config["sources"] if x["source_id"] == "uae_google_news")
     assert google["enabled"] is False

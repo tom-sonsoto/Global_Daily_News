@@ -738,6 +738,8 @@ def lay_tin_uae():
             "Tóm tắt EN": it.get("summary_en", ""), "Story ID": it["story_id"], "Tác giả": it.get("author", ""),
             "Giờ đăng ISO": it.get("published_at", ""), "Thị trường": "UAE", "Quyền nội dung": "metadata_only",
             "Loại nguồn": it.get("source_type", "api"), "Link suy ra": it.get("link_suy_ra", ""), "Cơ sở giờ": it.get("time_basis", ""),
+            "Giờ cập nhật ISO": it.get("updated_at", ""), "Độ chính xác giờ": it.get("time_precision", "datetime"),
+            "Ngày đăng": it.get("published_date", ""),
             "Liên quan": json.dumps(lq, ensure_ascii=False) if lq else "",
         })
     df = pd.DataFrame(dong)
@@ -859,7 +861,7 @@ def _dong_bo_chuyen_muc_pdf():
     pdf_report.CHUYEN_MUC_CHI_DANG_WEB = set(CHUYEN_MUC_CHI_DANG_WEB)
 
 
-def xuat_pdf_theo_ngon_ngu(ngay, ngon_ngu, thu_muc_ra=None, gio_chay=None):
+def xuat_pdf_theo_ngon_ngu(ngay, ngon_ngu, thu_muc_ra=None, gio_chay=None, phien=None):
     """Xuất PDF cho một ngày theo ngôn ngữ yêu cầu ('vi' | 'en' | 'bilingual').
 
     Trả về dict metadata của file PDF, hoặc None nếu ngày đó chưa có dữ liệu.
@@ -882,7 +884,7 @@ def xuat_pdf_theo_ngon_ngu(ngay, ngon_ngu, thu_muc_ra=None, gio_chay=None):
     # Tên file duy nhất theo từng lần chạy: không bao giờ ghi đè báo cáo đã tạo trước đó.
     ten = ten_file_pdf(ngon_ngu, gio_chay)
     print(f"  Đang dựng PDF {ngon_ngu} ({ten})...")
-    meta = tao_bo_pdf(goi, ngon_ngu, thu_muc_ra, tien_to=ten, thoi_diem=gio_chay)[0]
+    meta = tao_bo_pdf(goi, ngon_ngu, thu_muc_ra, tien_to=ten, thoi_diem=gio_chay, ed=phien)[0]
     print(f"  ✅ PDF {ngon_ngu}: {meta['path']} — {meta['included']} tin"
           + (f", bỏ qua {meta['skipped']} tin chưa có nội dung phù hợp" if meta["skipped"] else ""))
     return meta
@@ -1121,7 +1123,7 @@ def dang_ban_tin(df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack,
         try:
             ngay = ngay_xuat_ban()
             for lang, meta in pdf_theo_ngon_ngu.items():
-                luu_pdf(meta["path"], ngay, phien_hien_tai(), lang)
+                luu_pdf(meta["path"], ngay, meta.get("edition") or phien_hien_tai(), lang)
             xay_lai_index()
         except Exception as e:
             # Lỗi lưu PDF không được phá kho dữ liệu đã ghi ở bước 1
@@ -1164,6 +1166,10 @@ def main():
         "--lang", default="vi,en,bilingual",
         help="Danh sách ngôn ngữ PDF cần xuất cho --only-pdf: vi,en,bilingual (mặc định cả ba).",
     )
+    parser.add_argument(
+        "--edition", choices=("sang", "chieu"), default="",
+        help="Phiên cần xuất lại cho --only-pdf; mặc định dùng phiên gần nhất trong kho.",
+    )
     args = parser.parse_args()
 
     # Chế độ 3: chỉ xuất lại PDF từ kho (bổ sung báo cáo tiếng Anh cho ngày đã có)
@@ -1177,13 +1183,13 @@ def main():
             sys.exit(f"❌ --lang không hợp lệ: {args.lang!r}. Chọn trong: {', '.join(NGON_NGU_HOP_LE)}")
         ket_qua = {}
         for lang in ngon_ngu:
-            meta = xuat_pdf_theo_ngon_ngu(ngay, lang)
+            meta = xuat_pdf_theo_ngon_ngu(ngay, lang, phien=args.edition or None)
             if meta:
                 ket_qua[lang] = meta
         if not ket_qua:
             sys.exit(f"❌ Không xuất được PDF nào cho ngày {ngay} (chưa có dữ liệu?).")
         for lang, meta in ket_qua.items():
-            luu_pdf(meta["path"], ngay, phien_hien_tai(), lang)
+            luu_pdf(meta["path"], ngay, meta.get("edition") or args.edition or phien_hien_tai(), lang)
         xay_lai_index()
         print(f"\n🎉 ĐÃ XUẤT LẠI PDF ({', '.join(ket_qua)}) CHO NGÀY {ngay}.")
         return

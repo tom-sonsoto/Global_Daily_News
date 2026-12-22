@@ -1,50 +1,257 @@
-name: Kiem tra bu UAE offline (mock)
+name: Cap nhat va bu tin UAE (mock/live)
 
-# Workflow này CHỈ chạy reader/URL builder/mock tests cho các ngày được chọn.
-# Nó không gọi nguồn thật, không gọi AI, không ghi JSON/PDF và không deploy.
-# `uae_google_news` vẫn disabled cho đến khi quyền sử dụng feed được xác nhận.
+# mock: chỉ đọc fixture local, không HTTP/AI/ghi kho/deploy.
+# live: gọi các nguồn UAE ACTIVE hiện có (không dùng uae_google_news).
+# Live mặc định dry-run; chỉ ghi commit khi người vận hành tắt dry-run.
 on:
   workflow_dispatch:
     inputs:
+      che_do:
+        description: "mock = chỉ fixture; live = thu thập tin thật"
+        required: true
+        default: "mock"
+        type: choice
+        options: [mock, live]
       ngay_cap_nhat:
-        description: "Ngày cần mô phỏng cập nhật (YYYY-MM-DD)"
+        description: "Ngày cần cập nhật (YYYY-MM-DD)"
         required: true
         default: "2026-12-21"
       tu_ngay:
-        description: "Ngày bắt đầu mô phỏng bù lịch sử (YYYY-MM-DD)"
+        description: "Ngày bắt đầu bù lịch sử (YYYY-MM-DD)"
         required: false
         default: "2026-12-01"
       den_ngay:
-        description: "Ngày kết thúc mô phỏng bù lịch sử (YYYY-MM-DD)"
+        description: "Ngày kết thúc bù lịch sử (YYYY-MM-DD)"
         required: false
         default: "2026-12-20"
+      dry_run:
+        description: "Live dry-run: đọc nguồn nhưng không AI/ghi kho/commit"
+        required: false
+        type: boolean
+        default: true
+      toi_da_moi_ngay:
+        description: "Tối đa tin mới mỗi ngày; 0 = không giới hạn"
+        required: false
+        default: "0"
+      so_trang_toi_da:
+        description: "Số trang API Gulf News tối đa; mỗi trang dùng limit/offset đã kiểm tra"
+        required: false
+        default: "12"
+      phien:
+        description: "Phiên cần ghi khi live (auto = chọn theo kho/lần chạy)"
+        required: false
+        type: choice
+        options: [auto, sang, chieu]
+        default: auto
       mock_dir:
         description: "Thư mục RSS/XML mock local"
         required: false
         default: "tests/fixtures/uae_backfill"
+      review_job_id:
+        description: "Job ID của dry-run cũ để xuất metadata review (không chạy backfill)"
+        required: false
+        default: ""
+        type: string
+      review_file:
+        description: "Review JSON allow-list để đối chiếu và chỉ ghi các keep đã duyệt"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
 
 jobs:
+  review-original:
+    if: inputs.review_job_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - name: Download original text job log
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_ID: ${{ inputs.review_job_id }}
+        run: |
+          gh api --allow-escape-sequences "repos/${GITHUB_REPOSITORY}/actions/jobs/${JOB_ID}/logs" > /tmp/uae_original_job.log
+      - name: Prepare compressed candidate chunks
+        env:
+          JOB_ID: ${{ inputs.review_job_id }}
+        run: |
+          python - <<'PY'
+          import base64
+          import hashlib
+          import json
+          import os
+          import re
+          import zlib
+          from pathlib import Path
+
+          job_id = int(os.environ["JOB_ID"])
+          raw = Path("/tmp/uae_original_job.log").read_text(encoding="utf-8-sig", errors="replace")
+          prefix = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s?")
+          text = "\n".join(prefix.sub("", line) for line in raw.splitlines())
+          marker = text.find("BÁO CÁO LIVE DRY-RUN")
+          if marker < 0:
+              raise RuntimeError("UAE dry-run report marker not found")
+          start = text.find("{", marker)
+          if start < 0:
+              raise RuntimeError("UAE dry-run JSON not found")
+          report, _ = json.JSONDecoder().raw_decode(text[start:])
+          days = report.get("ngay") or {}
+          counts = {date: len((day.get("cac_ung_vien") or [])) for date, day in days.items()}
+          if any((day.get("so_tin") != counts[date]) for date, day in days.items()):
+              raise RuntimeError("Daily candidate count mismatch")
+          total = sum(counts.values())
+          if report.get("ung_dung") != total:
+              raise RuntimeError(f"Candidate total mismatch: {report.get('ung_dung')} != {total}")
+          counters = [
+              "doc", "thieu_ngay_dang", "thieu_tieu_de", "ngoai_khoang", "loai_muc",
+              "bi_loc", "trung_lo", "trung_kho", "bo_qua_robots", "ung_dung", "da_them",
+              "ngay_thay_doi", "ngay_thieu", "pdf_da_tao", "loi_pdf",
+          ]
+          payload = {
+              "kind": "uae_review_export",
+              "source_run_id": 50962919091,
+              "source_job_id": job_id,
+              "backfilled_at": report.get("backfilled_at"),
+              "tu_ngay": report.get("tu_ngay"),
+              "den_ngay": report.get("den_ngay"),
+              "counters": {key: report.get(key) for key in counters},
+              "day_counts": counts,
+              "total_candidates": total,
+              "days": {
+                  date: days[date].get("cac_ung_vien") or []
+                  for date in sorted(days)
+              },
+          }
+          raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+          digest = hashlib.sha256(raw_json).hexdigest()
+          encoded = base64.b64encode(zlib.compress(raw_json, 9)).decode("ascii")
+          chunks = [encoded[i:i + 3000] for i in range(0, len(encoded), 3000)]
+          if len(chunks) > 40:
+              raise RuntimeError(f"Need {len(chunks)} chunks; review job capacity is 40")
+          Path("/tmp/uae_review_chunks.json").write_text(json.dumps({
+              "kind": "uae_review_chunk_manifest",
+              "source_run_id": 50962919091,
+              "source_job_id": job_id,
+              "candidate_count": total,
+              "total_chunks": len(chunks),
+              "sha256": digest,
+              "raw_bytes": len(raw_json),
+              "encoded_bytes": len(encoded),
+              "chunk_size": 3000,
+              "chunks": chunks,
+          }), encoding="utf-8")
+          print(f"Prepared {total} candidates in {len(chunks)} chunks; raw JSON SHA256 {digest}")
+          PY
+      - name: Emit review chunks 1
+        env:
+          START: 0
+          END: 8
+        run: |
+          python - <<'PY'
+          import json, os
+          manifest = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))
+          chunks = manifest["chunks"]
+          for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
+              message = json.dumps({
+                  "sequence": i, "total_chunks": manifest["total_chunks"],
+                  "candidate_count": manifest["candidate_count"], "sha256": manifest["sha256"],
+                  "chunk": chunks[i],
+              }, separators=(",", ":"))
+              assert len(message) < 4096
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{message}")
+          PY
+      - name: Emit review chunks 2
+        env:
+          START: 8
+          END: 16
+        run: |
+          python - <<'PY'
+          import json, os
+          manifest = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))
+          chunks = manifest["chunks"]
+          for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
+              message = json.dumps({
+                  "sequence": i, "total_chunks": manifest["total_chunks"],
+                  "candidate_count": manifest["candidate_count"], "sha256": manifest["sha256"],
+                  "chunk": chunks[i],
+              }, separators=(",", ":"))
+              assert len(message) < 4096
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{message}")
+          PY
+      - name: Emit review chunks 3
+        env:
+          START: 16
+          END: 24
+        run: |
+          python - <<'PY'
+          import json, os
+          manifest = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))
+          chunks = manifest["chunks"]
+          for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
+              message = json.dumps({
+                  "sequence": i, "total_chunks": manifest["total_chunks"],
+                  "candidate_count": manifest["candidate_count"], "sha256": manifest["sha256"],
+                  "chunk": chunks[i],
+              }, separators=(",", ":"))
+              assert len(message) < 4096
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{message}")
+          PY
+      - name: Emit review chunks 4
+        env:
+          START: 24
+          END: 32
+        run: |
+          python - <<'PY'
+          import json, os
+          manifest = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))
+          chunks = manifest["chunks"]
+          for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
+              message = json.dumps({
+                  "sequence": i, "total_chunks": manifest["total_chunks"],
+                  "candidate_count": manifest["candidate_count"], "sha256": manifest["sha256"],
+                  "chunk": chunks[i],
+              }, separators=(",", ":"))
+              assert len(message) < 4096
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{message}")
+          PY
+      - name: Emit review chunks 5
+        env:
+          START: 32
+          END: 40
+        run: |
+          python - <<'PY'
+          import json, os
+          manifest = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))
+          chunks = manifest["chunks"]
+          for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
+              message = json.dumps({
+                  "sequence": i, "total_chunks": manifest["total_chunks"],
+                  "candidate_count": manifest["candidate_count"], "sha256": manifest["sha256"],
+                  "chunk": chunks[i],
+              }, separators=(",", ":"))
+              assert len(message) < 4096
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{message}")
+          PY
+
   offline-mock:
+    if: inputs.che_do == 'mock' && inputs.review_job_id == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
       - name: Cai dat Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - name: Cai dat thu vien Python
         run: pip install -r requirements-dev.txt
-
       - name: Chay test mock va reader offline
-        run: python -m pytest -q tests/test_backfill_uae_news.py tests/test_uae_sources.py
-
+        run: python -m pytest -q tests/test_backfill_uae_news.py tests/test_uae_sources.py tests/test_uae_metadata.py tests/test_backfill_safety.py
       - name: Chay bao cao mock theo ngay yeu cau
         env:
           NGAY_CAP_NHAT: ${{ inputs.ngay_cap_nhat }}
@@ -57,6 +264,92 @@ jobs:
             --tu-ngay "$TU_NGAY" \
             --den-ngay "$DEN_NGAY" \
             --mock-dir "$MOCK_DIR"
-
-      - name: Xac nhan khong doi dữ lieu va cau hinh nguon
+      - name: Xac nhan khong doi du lieu va cau hinh nguon
         run: git diff --exit-code -- docs config/news_sources.yaml
+
+  live-backfill:
+    if: inputs.che_do == 'live'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Cai dat Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Cai dat thu vien he thong cho PDF
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update
+          echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true" | sudo debconf-set-selections
+          sudo apt-get install -y \
+            libpango-1.0-0 libpangoft2-1.0-0 libpangocairo-1.0-0 \
+            ttf-mscorefonts-installer fonts-symbola
+          sudo fc-cache -f -v
+      - name: Cai dat thu vien Python
+        run: pip install -r requirements-dev.txt
+      - name: Kiem thu
+        run: python -m pytest -q tests/test_backfill_uae_live.py tests/test_uae_review_apply.py tests/test_backfill_uae_news.py tests/test_uae_sources.py tests/test_uae_metadata.py tests/test_backfill_safety.py tests/test_archive.py tests/test_pdf_report.py tests/test_source_registry.py tests/test_warm_and_prompt.py tests/test_workflows.py
+      - name: Chay backfill UAE that
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          NGAY_CAP_NHAT: ${{ inputs.ngay_cap_nhat }}
+          TU_NGAY: ${{ inputs.tu_ngay }}
+          DEN_NGAY: ${{ inputs.den_ngay }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          TOI_DA_MOI_NGAY: ${{ inputs.toi_da_moi_ngay }}
+          SO_TRANG_TOI_DA: ${{ inputs.so_trang_toi_da }}
+          PHIEN: ${{ inputs.phien }}
+          REVIEW_FILE: ${{ inputs.review_file }}
+        run: |
+          args=(
+            --ngay-cap-nhat "$NGAY_CAP_NHAT"
+            --tu-ngay "$TU_NGAY"
+            --den-ngay "$DEN_NGAY"
+            --toi-da-moi-ngay "$TOI_DA_MOI_NGAY"
+            --so-trang-toi-da "$SO_TRANG_TOI_DA"
+          )
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          if [ "$PHIEN" != "auto" ]; then args+=(--phien "$PHIEN"); fi
+          if [ -n "$REVIEW_FILE" ]; then args+=(--review-file "$REVIEW_FILE"); fi
+          set -o pipefail
+          python -u tools/backfill_uae_live.py "${args[@]}" 2>&1 | tee uae_backfill_report.log
+      - name: Luu artifact va bao cao
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uae-backup-${{ github.run_id }}
+          path: |
+            uae_backfill_report.log
+            docs/data/
+            docs/pdf/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Luu bao cao dang van ban de ra soat
+        if: always() && inputs.dry_run
+        uses: actions/upload-artifact@v7
+        with:
+          path: uae_backfill_report.log
+          archive: false
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Commit va push du lieu vao ref dang chay
+        if: inputs.dry_run == false
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f docs/data docs/pdf
+          if git diff --cached --quiet; then
+            echo "Khong co thay doi du lieu de commit."
+          else
+            git commit -m "Bu tin UAE that ($RUN_ID)"
+            git pull --rebase origin "$REF_NAME"
+            git push origin HEAD:"$REF_NAME"
+          fi

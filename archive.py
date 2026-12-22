@@ -26,7 +26,7 @@ import re
 import sys
 import json
 import shutil
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
@@ -121,6 +121,8 @@ _COT_PHU = [
     ("Giờ đăng ISO", "published_at"), ("Liên quan", "related_json"), ("Thị trường", "market"),
     ("Quyền nội dung", "content_rights"), ("Link suy ra", "link_suy_ra"), ("Loại nguồn", "source_type"),
     ("Cơ sở giờ", "time_basis"), ("Nguồn báo", "source"),
+    ("Độ chính xác giờ", "time_precision"), ("Ngày đăng", "published_date"),
+    ("Giờ cập nhật ISO", "updated_at"), ("Thời điểm bù", "backfilled_at"),
 ]
 
 
@@ -241,9 +243,27 @@ def chuan_hoa_ngay_cu(goi):
     return goi
 
 
-def gop_ban_tin(cu, moi_theo_muc, ed, gio_hien_thi, ngay):
+def _chuan_hoa_backfilled_at(giatri):
+    """Chỉ chấp nhận thời điểm chạy có múi giờ; không nhận chuỗi giờ bịa."""
+    if not giatri:
+        return ""
+    try:
+        dt = datetime.fromisoformat(str(giatri).strip().replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            raise ValueError("backfilled_at phải có múi giờ")
+        return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
+    except (TypeError, ValueError) as e:
+        raise ValueError(f"backfilled_at không hợp lệ: {giatri!r}") from e
+
+
+def gop_ban_tin(cu, moi_theo_muc, ed, gio_hien_thi, ngay, cap_nhat_gio=True, backfilled_at=""):
     """Gộp tin mới của phiên `ed` vào dữ liệu đã có của ngày (cu có thể là None).
-    Không bao giờ làm mất tin đã lưu."""
+
+    Không bao giờ làm mất tin đã lưu.  Với bù lịch sử (`cap_nhat_gio=False`),
+    `generated_at` của các phiên/file đã tồn tại được giữ nguyên; thời điểm
+    chạy thật được ghi riêng vào `backfilled_at` (UTC ISO 8601).
+    """
+    backfilled_at = _chuan_hoa_backfilled_at(backfilled_at)
     cu = chuan_hoa_ngay_cu(cu) or {}
     cu_theo_muc = {m["id"]: m.get("items", []) for m in cu.get("sections", [])}
 
@@ -265,12 +285,21 @@ def gop_ban_tin(cu, moi_theo_muc, ed, gio_hien_thi, ngay):
                     ex.pop("summary_en", None)      # bản dịch tiếng Anh cũ không còn khớp -> sẽ được dịch lại
                     ex.pop("tt_loi", None)
                     ex.pop("tt_lan", None)
-                for f in ("time", "category", "source", "link"):
+                # Chỉ bổ sung metadata còn thiếu; không ghi đè giờ/tiêu đề/
+                # nhãn phiên của bản ghi đã lưu.  Đặc biệt không coi lastmod
+                # mới là published_at của bài cũ.
+                for f in (
+                    "time", "category", "source", "link", "published_at",
+                    "published_date", "time_precision", "time_basis", "updated_at",
+                    "story_id", "author",
+                ):
                     if not ex.get(f) and it.get(f):
                         ex[f] = it[f]
             else:
                 moi = dict(it)
                 moi["ed"] = ed
+                if backfilled_at and not moi.get("backfilled_at"):
+                    moi["backfilled_at"] = backfilled_at
                 try:
                     from schema_migration import them_truong as _them_truong
                     _them_truong(moi, nhom)       # thêm market, published_at, id... (không đổi trường cũ)
@@ -282,9 +311,29 @@ def gop_ban_tin(cu, moi_theo_muc, ed, gio_hien_thi, ngay):
         if items:
             cac_muc.append({"id": id_muc, "group": nhom, "title": ten, "items": items})
 
-    editions = dict(cu.get("editions", {}))
-    editions[ed] = {"generated_at": gio_hien_thi}
-    return {"date": ngay, "generated_at": gio_hien_thi, "editions": editions, "tz_mediastack": "vn", "sections": cac_muc}
+    editions = {k: dict(v) for k, v in (cu.get("editions", {}) or {}).items()}
+    if cap_nhat_gio:
+        editions[ed] = dict(editions.get(ed, {}))
+        editions[ed]["generated_at"] = gio_hien_thi
+        generated_at = gio_hien_thi
+    else:
+        # Không đổi generated_at của phiên/file cũ.  Một phiên mới (ngày chưa
+        # có kho) vẫn cần một giá trị hiển thị, nhưng backfilled_at bên dưới
+        # là dấu vết thời gian chạy thật, không phải giờ giả của ngày lịch sử.
+        editions[ed] = dict(editions.get(ed, {}))
+        editions[ed].setdefault("generated_at", gio_hien_thi)
+        generated_at = cu.get("generated_at") or gio_hien_thi
+    if backfilled_at:
+        editions[ed]["backfilled_at"] = backfilled_at
+    ket_qua = {
+        "date": ngay, "generated_at": generated_at, "editions": editions,
+        # Không đánh dấu một file legacy là VN khi backfill đã bỏ qua migration.
+        "tz_mediastack": cu.get("tz_mediastack") or ("vn" if not cu else ""),
+        "sections": cac_muc,
+    }
+    if backfilled_at:
+        ket_qua["backfilled_at"] = backfilled_at
+    return ket_qua
 
 
 def _migrar_pdf_cu(ngay, goi):
@@ -382,8 +431,11 @@ def sua_gio_mediastack_cu(thu_muc=None):
     return thong_ke
 
 
-def xay_lai_index():
-    """Quét docs/data/ và docs/pdf/ rồi dựng lại index.json (kèm danh sách PDF của từng ngày)."""
+def xay_lai_index(migrar_pdf=True):
+    """Quét docs/data/ và docs/pdf/ rồi dựng lại index.json.
+
+    `migrar_pdf=False` dùng cho backfill: chỉ đọc/đếm, không đổi tên PDF cũ.
+    """
     os.makedirs(DATA_DIR, exist_ok=True)
     duong_dan_index = os.path.join(DATA_DIR, "index.json")
 
@@ -395,7 +447,8 @@ def xay_lai_index():
         goi = _doc_json(os.path.join(DATA_DIR, ten), None)
         if not goi:
             continue
-        _migrar_pdf_cu(ngay, goi)
+        if migrar_pdf:
+            _migrar_pdf_cu(ngay, goi)
         so_tin = sum(len(m.get("items", [])) for m in goi.get("sections", []))
         # Số tin theo từng phiên: trang web dùng để chỉ bật nút Sáng/Chiều khi phiên đó có tin thật
         ed_counts = {e: 0 for e in THU_TU_PHIEN}
@@ -418,6 +471,7 @@ def xay_lai_index():
                 "count": so_tin,
                 "editions": [e for e in THU_TU_PHIEN if e in eds],
                 "generated": goi.get("generated_at", ""),
+                "backfilled_at": goi.get("backfilled_at", ""),
                 "ed_counts": ed_counts,
                 "pdfs": pdfs,          # bản tiếng Việt (giữ nguyên khóa cũ cho trang web cũ)
                 "reports": reports,    # đủ 3 ngôn ngữ
@@ -459,11 +513,14 @@ def luu_ban_tin(
     gio_mediastack_la_vn=False,
     pdf_theo_ngon_ngu=None,
     df_uae=None,
+    cap_nhat_gio=True,
+    backfilled_at="",
 ):
     """Gộp bản tin của lần chạy này vào file của ngày. Trả về đường dẫn file JSON,
     hoặc None nếu lần chạy này không có tin nào (khi đó không đụng gì tới kho).
     gio_mediastack_la_vn: True nếu bảng Mediastack truyền vào đã ở giờ Việt Nam (main.py mới).
-    Mặc định False = coi như giờ UTC (main.py cũ) và tự đổi, nên hai file cập nhật lệch nhau cũng không làm sai giờ."""
+    Mặc định False = coi như giờ UTC (main.py cũ) và tự đổi, nên hai file cập nhật lệch nhau cũng không làm sai giờ.
+    `cap_nhat_gio=False` dùng cho bù lịch sử: giữ generated_at cũ và ghi backfilled_at riêng."""
     if ngay is None:
         ngay = pd.Timestamp.now("Asia/Ho_Chi_Minh").strftime("%Y-%m-%d")
     if not RE_NGAY.match(ngay):
@@ -501,18 +558,30 @@ def luu_ban_tin(
     except Exception as e:  # noqa: BLE001
         print(f"  ⚠️ Bỏ qua bộ lọc tín hiệu do lỗi: {e}")
 
-    sua_gio_mediastack_cu()                 # chuyển một lần các ngày cũ (giờ UTC -> giờ VN); đã chuyển rồi thì bỏ qua
+    # Backfill chỉ được chạm vào dữ liệu UAE được yêu cầu.  Không chạy các
+    # migration toàn kho hay đổi tên PDF cũ trong chế độ này.
+    if cap_nhat_gio:
+        sua_gio_mediastack_cu()             # chuyển một lần các ngày cũ (giờ UTC -> giờ VN)
     if not gio_mediastack_la_vn:            # bảng Mediastack lần này còn ở giờ UTC
         for it in moi_theo_muc["mediastack"]:
             it["time"] = _utc_sang_vn(it["time"])
 
     duong_dan_json = os.path.join(DATA_DIR, f"{ngay}.json")
     cu = _doc_json(duong_dan_json, None)
-    _migrar_pdf_cu(ngay, cu)          # trước khi gộp: file cũ còn nguyên dấu hiệu "chưa có editions"
+    if cap_nhat_gio:
+        _migrar_pdf_cu(ngay, cu)      # chỉ migration bình thường, không trong backfill
     truoc = sum(len(m.get("items", [])) for m in (cu or {}).get("sections", []))
 
-    goi = gop_ban_tin(cu, moi_theo_muc, ed, gio_hien_thi, ngay)
+    goi = gop_ban_tin(
+        cu, moi_theo_muc, ed, gio_hien_thi, ngay,
+        cap_nhat_gio=cap_nhat_gio, backfilled_at=backfilled_at,
+    )
     sau = sum(len(m["items"]) for m in goi["sections"])
+    if not cap_nhat_gio and sau == truoc:
+        # Không ghi lại generated_at/backfilled_at hoặc migration khi không có
+        # tin mới nào được thêm.  Đây là một backfill idempotent.
+        print("  -> Không có tin mới; giữ nguyên file kho.")
+        return None
     _ghi_json(duong_dan_json, goi)
     print(f"  -> {duong_dan_json}: {truoc} tin cũ + {sau - truoc} tin mới = {sau} tin.")
 
@@ -523,7 +592,7 @@ def luu_ban_tin(
     elif duong_dan_pdf and os.path.exists(duong_dan_pdf):
         luu_pdf(duong_dan_pdf, ngay, ed, "vi")
 
-    xay_lai_index()
+    xay_lai_index(migrar_pdf=cap_nhat_gio)
     return duong_dan_json
 
 

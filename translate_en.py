@@ -143,10 +143,11 @@ def _ap_dung(lo, ket_qua):
     return da_dich
 
 
-def dich_kho_luu_tru(goi_gemini, toi_da=200, kich_thuoc_lo=25, gioi_han_giay=420, thu_muc=None, toi_da_loi_lien_tiep=2):
+def dich_kho_luu_tru(goi_gemini, toi_da=200, kich_thuoc_lo=25, gioi_han_giay=420, thu_muc=None, toi_da_loi_lien_tiep=2, ngay_chi_dinh=None):
     """Dịch các tin chưa có bản tiếng Anh trong kho. goi_gemini(prompt) -> dict | None (do main.py truyền vào).
     Trả về dict thống kê; không bao giờ ném lỗi ra ngoài vì lỗi dịch.
-    Dừng sớm nếu `toi_da_loi_lien_tiep` lô liên tiếp không dịch được (API đang hỏng/hết hạn mức): khỏi tốn thời gian chờ vô ích."""
+    Dừng sớm nếu `toi_da_loi_lien_tiep` lô liên tiếp không dịch được (API đang hỏng/hết hạn mức): khỏi tốn thời gian chờ vô ích.
+    `ngay_chi_dinh` giới hạn các ngày được phép xử lý khi một workflow chỉ bù một khoảng ngày."""
     thong_ke = {"da_dich": 0, "cau_co_dinh": 0, "con_lai": 0, "lo_loi": 0}
     bat_dau = time.time()
     thu_muc = thu_muc or DATA_DIR
@@ -156,6 +157,9 @@ def dich_kho_luu_tru(goi_gemini, toi_da=200, kich_thuoc_lo=25, gioi_han_giay=420
         cac_ngay = sorted(
             (f[:-5] for f in os.listdir(thu_muc) if f.endswith(".json") and RE_NGAY.match(f[:-5])), reverse=True
         )
+        if ngay_chi_dinh is not None:
+            cho_phep = set(ngay_chi_dinh)
+            cac_ngay = [d for d in cac_ngay if d in cho_phep]
         # Ngày còn chờ dịch từ lần trước được xử lý TRƯỚC, xếp từ cũ đến mới (dọn tồn kho trước),
         # rồi mới đến các ngày mới nhất. Nhờ vậy tin bị lỗi một lần không bị đẩy mãi về cuối hàng đợi
         # khi ngày mới liên tục được thêm vào và mỗi lần chạy chỉ dịch được `toi_da` tin.
