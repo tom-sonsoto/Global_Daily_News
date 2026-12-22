@@ -6,6 +6,7 @@
 <meta name="description" content="Bản tin kinh tế, tài chính và doanh nghiệp hằng ngày — tiếng Việt và tiếng Anh.">
 <meta name="color-scheme" content="light dark">
 <title>Daily News — Bản tin kinh tế &amp; thị trường</title>
+<script src="theme.js"></script>
 <link rel="preload" href="fonts/inter-vietnamese-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/noto-serif-vietnamese-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="design-tokens.css">
@@ -103,6 +104,28 @@
   }
   .viewgroup > * { border: 0; border-radius: 0; background: transparent; height: 32px; }
   .viewgroup > * + * { border-left: 1px solid var(--color-border); }
+
+  /* ---------- Light / Dark / System ---------- */
+  .theme-toggle {
+    appearance: none; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+    height: 32px; padding: 0 var(--space-2);
+    color: var(--color-text-secondary); background: var(--color-surface);
+    border: 1px solid var(--color-border); border-radius: var(--radius-md);
+    font-family: var(--font-sans); white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out),
+                border-color var(--dur-fast) var(--ease-out);
+  }
+  .theme-toggle:hover { color: var(--color-text-primary); background: var(--color-surface-alt); border-color: var(--color-text-faint); }
+  .theme-toggle__icon { display: none; width: 15px; height: 15px; flex: 0 0 auto; }
+  .theme-toggle[data-mode="system"] .theme-toggle__icon--system,
+  .theme-toggle[data-mode="light"] .theme-toggle__icon--light,
+  .theme-toggle[data-mode="dark"] .theme-toggle__icon--dark { display: block; }
+  .theme-toggle__label { font-size: var(--text-xs); font-weight: var(--weight-medium); }
+  @media (max-width: 1100px) {
+    .theme-toggle { width: 34px; padding: 0; }
+    .theme-toggle__label { display: none; }
+  }
 
   /* ---------- Card dùng chung ----------
      Một chỗ duy nhất định nghĩa nền/viền/bo góc/đổ bóng cho 4 khối nổi bật:
@@ -424,7 +447,7 @@
   }
   .dayrow { transition: background 200ms ease, color 200ms ease, border-left-color 200ms ease; }
   .dayrow:hover { background: var(--color-fill-hover); color: var(--color-text-primary); border-left-color: var(--color-gold); }
-  @media (prefers-color-scheme: dark) { .dayrow:hover { background: var(--color-surface-alt); } }
+  :root[data-theme="dark"] .dayrow:hover { background: var(--color-surface-alt); }
   .dayrow.is-active { background: var(--color-surface-sunken); border-left-color: var(--color-brand); }
   .dayrow__main { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
   .dayrow__date { font-size: var(--text-md); font-weight: var(--weight-medium); line-height: 1.3; }
@@ -541,6 +564,10 @@
   @media (max-width: 1023px) {                 /* màn hình hẹp: phủ đều vừa đủ để chữ ngoài thẻ vẫn rõ */
     .marketbg__core { -webkit-mask-image: none; mask-image: none; opacity: 0.5; }
   }
+
+  /* Dark mode cần lớp phủ đậm hơn để ảnh thị trường không làm chữ ngoài thẻ mất tương phản. */
+  :root[data-theme="dark"] .marketbg__scrim { opacity: max(var(--market-scrim, 0.35), 0.72); }
+  :root[data-theme="dark"] .marketbg__core { opacity: 0.68; }
 
   /* ---------- Thanh chọn thị trường ---------- */
   .marketbar { background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
@@ -808,9 +835,7 @@
     box-shadow: var(--shadow-card-hover);
     transform: translateY(-1px);
   }
-  @media (prefers-color-scheme: dark) {
-    .story:hover { border-color: var(--color-text-faint); box-shadow: var(--shadow-md); }
-  }
+  :root[data-theme="dark"] .story:hover { border-color: var(--color-text-faint); box-shadow: var(--shadow-md); }
   /* Dòng nhãn: chuyên mục · nguồn · giờ · phiên */
   .story__meta {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
@@ -1023,7 +1048,7 @@
   .quick__n { margin-left: auto; font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-faint); }
   .quick { transition: background 200ms ease, color 200ms ease, border-left-color 200ms ease; }
   .quick:hover { background: var(--color-fill-hover); color: var(--color-text-primary); border-left-color: var(--color-gold); }
-  @media (prefers-color-scheme: dark) { .quick:hover { background: var(--color-surface-alt); } }
+  :root[data-theme="dark"] .quick:hover { background: var(--color-surface-alt); }
   .quick.is-active { border-left-color: var(--color-brand); color: var(--color-text-primary); font-weight: var(--weight-medium); }
 
   /* ---------- Search results ---------- */
@@ -1083,7 +1108,7 @@
   /* ---------- History drawer (mobile) ---------- */
   .scrim {
     position: fixed; inset: 0; z-index: var(--z-overlay);
-    background: rgba(20, 24, 31, 0.42);
+    background: var(--color-scrim);
     opacity: 0; pointer-events: none;
     transition: opacity var(--dur-base) var(--ease-out);
   }
@@ -1307,6 +1332,13 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
         <span data-i18n="btn_history">Lịch sử</span>
       </button>
+      <button type="button" class="theme-toggle" id="themeToggle" data-mode="system"
+              aria-label="Giao diện" title="Đổi Light / Dark / Theo hệ thống">
+        <svg class="theme-toggle__icon theme-toggle__icon--system" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+        <svg class="theme-toggle__icon theme-toggle__icon--light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41"/></svg>
+        <svg class="theme-toggle__icon theme-toggle__icon--dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+        <span class="theme-toggle__label" id="themeLabel">System</span>
+      </button>
       <!-- Một nhóm chuyển đổi duy nhất: VI · EN · Song ngữ -->
       <div class="viewgroup" role="group" aria-label="Ngôn ngữ / Language">
         <div id="langbar" class="langswitch">
@@ -1432,6 +1464,8 @@ const I18N = {
     lbl_from: "Từ ngày", lbl_to: "Đến ngày", lbl_accent: "Phân biệt dấu tiếng Việt",
     side_title: "Lịch sử bản tin", btn_history: "Lịch sử",
     view_bi: "Song ngữ", view_toggle_title: "Xem cạnh nhau bản tiếng Việt và tiếng Anh",
+    theme_system: "Theo hệ thống", theme_light: "Sáng", theme_dark: "Tối",
+    theme_toggle_aria: "Giao diện", theme_toggle_title: "Đổi Light / Dark / Theo hệ thống",
     day_dot: "Có bản dịch tiếng Anh và PDF",
     loading_side: "Đang tải lịch sử…", loading_main: "Đang tải bản tin…",
     kicker: "Bản tin thị trường",
@@ -1567,6 +1601,8 @@ const I18N = {
     lbl_from: "From", lbl_to: "To", lbl_accent: "Match Vietnamese accents",
     side_title: "Archive", btn_history: "Archive",
     view_bi: "Side by side", view_toggle_title: "Show Vietnamese and English side by side",
+    theme_system: "System", theme_light: "Light", theme_dark: "Dark",
+    theme_toggle_aria: "Theme", theme_toggle_title: "Switch Light / Dark / System",
     day_dot: "English edition and PDF available",
     loading_side: "Loading the archive…", loading_main: "Loading the briefing…",
     kicker: "Market briefing",
@@ -1909,6 +1945,20 @@ function capNhatChieuCaoHeader() {
 }
 window.addEventListener("resize", capNhatChieuCaoHeader);
 
+function capNhatGiaoDien() {
+  const button = $("themeToggle");
+  if (!button) return;
+  const api = window.DailyNewsTheme;
+  const current = api ? api.getPreference() : "system";
+  const pref = ["system", "light", "dark"].indexOf(current) !== -1 ? current : "system";
+  const label = pref === "light" ? t("theme_light") : (pref === "dark" ? t("theme_dark") : t("theme_system"));
+  button.setAttribute("data-mode", pref);
+  const labelEl = $("themeLabel");
+  if (labelEl) labelEl.textContent = label;
+  button.setAttribute("aria-label", t("theme_toggle_aria") + " · " + label);
+  button.setAttribute("title", t("theme_toggle_title"));
+}
+
 function applyStatic() {
   const L = I18N[state.lang];
   document.documentElement.lang = state.lang;
@@ -1934,6 +1984,7 @@ function applyStatic() {
     bv.setAttribute("aria-pressed", state.view === "bilingual" ? "true" : "false");
   }
   document.documentElement.classList.toggle("is-bilingual", state.view === "bilingual");
+  capNhatGiaoDien();
   capNhatChieuCaoHeader();
 }
 
@@ -2937,6 +2988,13 @@ document.addEventListener("keydown", function (e) {
 
 document.querySelectorAll("#langbar button").forEach(function (b) {
   b.addEventListener("click", function () { switchLang(b.getAttribute("data-lang")); });
+});
+
+const themeToggle = $("themeToggle");
+if (themeToggle) themeToggle.addEventListener("click", function () {
+  if (!window.DailyNewsTheme) return;
+  window.DailyNewsTheme.cycle();
+  applyStatic();
 });
 
 /* Chuyển chế độ xem: một ngôn ngữ ⇄ song ngữ. Không tải lại trang, giữ nguyên

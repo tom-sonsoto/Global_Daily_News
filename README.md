@@ -156,6 +156,13 @@ Each story is **two cards** (VI left, EN right) of equal height; inside each car
 line by line: **label → headline → summary → button row** (`--bi-head-lines`, estimated by `biHtml()`,
 1–4 lines). Below 768 px the two cards stack vertically.
 
+### Light / Dark / System
+
+The header theme button cycles **System → Light → Dark**. `docs/theme.js` applies the choice before the
+stylesheet loads, persists it in `localStorage.theme`, and follows `prefers-color-scheme` while System is
+selected. All website components use the light/dark tokens in `docs/design-tokens.css`; PDF reports remain
+light for printing and archiving.
+
 ### Staleness warning
 
 The page compares the newest day in `data/index.json` with the reader's clock. If the newest edition is
@@ -613,6 +620,13 @@ với bố cục tương đương. Lần chuyển đổi được ghi rõ trong 
 Mỗi tin là **hai thẻ riêng** (VI trái, EN phải) cùng chiều cao; trong mỗi thẻ, các hàng neo theo từng dòng:
 **nhãn → tiêu đề → tóm tắt → hàng nút** (`--bi-head-lines`, do `biHtml()` ước lượng 1–4 dòng). Ở màn hẹp
 (<768px) hai thẻ xếp dọc.
+
+### Light / Dark / System
+
+Nút giao diện trên header chuyển theo vòng **System → Light → Dark**. `docs/theme.js` áp dụng lựa chọn trước
+khi tải CSS, ghi nhớ trong `localStorage.theme` và theo `prefers-color-scheme` khi chọn System. Toàn bộ
+component website dùng token Light/Dark trong `docs/design-tokens.css`; PDF báo cáo giữ giao diện sáng để
+in ấn và lưu trữ.
 
 ### Cảnh báo khi bản tin chưa cập nhật
 
