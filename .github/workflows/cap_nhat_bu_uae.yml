@@ -69,7 +69,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           JOB_ID: ${{ inputs.review_job_id }}
         run: |
-          gh api "repos/${GITHUB_REPOSITORY}/actions/jobs/${JOB_ID}/logs" > /tmp/uae_original_job.log
+          gh api --allow-escape-sequences "repos/${GITHUB_REPOSITORY}/actions/jobs/${JOB_ID}/logs" > /tmp/uae_original_job.log
       - name: Emit candidate metadata annotations
         env:
           JOB_ID: ${{ inputs.review_job_id }}
