@@ -49,12 +49,6 @@
     return valid(current) ? current : readStored();
   }
 
-  function cycle() {
-    var current = getPreference();
-    var next = current === "system" ? "light" : (current === "light" ? "dark" : "system");
-    return apply(next, true);
-  }
-
   function watchSystem() {
     if (!global.matchMedia) return;
     var query = global.matchMedia("(prefers-color-scheme: dark)");
@@ -73,6 +67,5 @@
     getPreference: getPreference,
     resolve: resolve,
     apply: apply,
-    cycle: cycle,
   };
 })(window);
