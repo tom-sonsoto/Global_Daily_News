@@ -70,15 +70,17 @@ jobs:
           JOB_ID: ${{ inputs.review_job_id }}
         run: |
           gh api --allow-escape-sequences "repos/${GITHUB_REPOSITORY}/actions/jobs/${JOB_ID}/logs" > /tmp/uae_original_job.log
-      - name: Emit candidate metadata annotations
+      - name: Prepare compressed candidate chunks
         env:
           JOB_ID: ${{ inputs.review_job_id }}
         run: |
           python - <<'PY'
           import base64
+          import hashlib
           import json
           import os
           import re
+          import zlib
           from pathlib import Path
 
           job_id = int(os.environ["JOB_ID"])
@@ -99,20 +101,13 @@ jobs:
           total = sum(counts.values())
           if report.get("ung_dung") != total:
               raise RuntimeError(f"Candidate total mismatch: {report.get('ung_dung')} != {total}")
-
-          def emit(title, payload):
-              encoded = base64.b64encode(
-                  json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-              ).decode("ascii")
-              print(f"::notice title={title}::{encoded}")
-
           counters = [
               "doc", "thieu_ngay_dang", "thieu_tieu_de", "ngoai_khoang", "loai_muc",
               "bi_loc", "trung_lo", "trung_kho", "bo_qua_robots", "ung_dung", "da_them",
               "ngay_thay_doi", "ngay_thieu", "pdf_da_tao", "loi_pdf",
           ]
-          emit("UAE.review.summary", {
-              "kind": "uae_review_summary",
+          payload = {
+              "kind": "uae_review_export",
               "source_run_id": 50962919091,
               "source_job_id": job_id,
               "backfilled_at": report.get("backfilled_at"),
@@ -121,17 +116,78 @@ jobs:
               "counters": {key: report.get(key) for key in counters},
               "day_counts": counts,
               "total_candidates": total,
-          })
-          for date in sorted(days):
-              candidates = days[date].get("cac_ung_vien") or []
-              emit(f"UAE.review.{date}", {
-                  "kind": "uae_candidate_day",
-                  "source_run_id": 50962919091,
-                  "source_job_id": job_id,
-                  "date": date,
-                  "candidates": candidates,
-              })
-          print(f"::notice title=UAE.review.complete::Reconciled {total} candidates from job {job_id}")
+              "days": {
+                  date: days[date].get("cac_ung_vien") or []
+                  for date in sorted(days)
+              },
+          }
+          raw_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+          encoded = base64.b64encode(zlib.compress(raw_json, 9)).decode("ascii")
+          chunks = [encoded[i:i + 3000] for i in range(0, len(encoded), 3000)]
+          if len(chunks) > 40:
+              raise RuntimeError(f"Need {len(chunks)} chunks; review job capacity is 40")
+          Path("/tmp/uae_review_chunks.json").write_text(json.dumps({
+              "sha256": hashlib.sha256(raw_json).hexdigest(),
+              "raw_bytes": len(raw_json),
+              "encoded_bytes": len(encoded),
+              "chunks": chunks,
+          }), encoding="utf-8")
+          print(f"Prepared {total} candidates in {len(chunks)} chunks; raw JSON SHA256 {hashlib.sha256(raw_json).hexdigest()}")
+          PY
+      - name: Emit review chunks 1
+        env:
+          START: 0
+          END: 8
+        run: |
+          python - <<'PY'
+          import json, os
+          chunks = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))["chunks"]
+          for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{chunks[i]}")
+          PY
+      - name: Emit review chunks 2
+        env:
+          START: 8
+          END: 16
+        run: |
+          python - <<'PY'
+          import json, os
+          chunks = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))["chunks"]
+          for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{chunks[i]}")
+          PY
+      - name: Emit review chunks 3
+        env:
+          START: 16
+          END: 24
+        run: |
+          python - <<'PY'
+          import json, os
+          chunks = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))["chunks"]
+          for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{chunks[i]}")
+          PY
+      - name: Emit review chunks 4
+        env:
+          START: 24
+          END: 32
+        run: |
+          python - <<'PY'
+          import json, os
+          chunks = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))["chunks"]
+          for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{chunks[i]}")
+          PY
+      - name: Emit review chunks 5
+        env:
+          START: 32
+          END: 40
+        run: |
+          python - <<'PY'
+          import json, os
+          chunks = json.load(open("/tmp/uae_review_chunks.json", encoding="utf-8"))["chunks"]
+          for i in range(int(os.environ["START"]), min(int(os.environ["END"]), len(chunks))):
+              print(f"::notice title=UAE.review.chunk.{i:03d}::{chunks[i]}")
           PY
 
   offline-mock:
