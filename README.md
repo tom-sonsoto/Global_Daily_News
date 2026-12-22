@@ -153,8 +153,8 @@ three PDFs with equivalent layout. The switch is logged.
 ### Bilingual mode (`v=bi`)
 
 Each story is **two cards** (VI left, EN right) of equal height; inside each card, rows are anchored
-line by line: **label → headline → summary → button row** (`--bi-head-lines`, estimated by `biHtml()`,
-1–4 lines). Below 768 px the two cards stack vertically.
+line by line: **label → headline → summary → footer** (`--bi-head-lines`, estimated by `biHtml()`,
+1–4 lines). The footer keeps time, session and actions aligned at the bottom. Below 768 px the two cards stack vertically.
 
 ### Light / Dark / System
 
@@ -183,8 +183,9 @@ Direction: **content leads, tools step back** — a financial newspaper surface,
   stories (`ed_counts` in `index.json`) and **dim with a dashed border** otherwise — no guessed data.
 * **Day hero:** the date is the headline (serif, 26–32 px); *All day / Morning / Afternoon* is a text
   segmented summary with tabular numbers (counts follow the selected market).
-* **Story item:** metadata line (`category · source · time · session`, 11 px) → **serif headline 19 px / 700
-  / 1.4 for every story** → 14 px muted summary, in a white card (1 px border, 8 px radius, 20 px padding).
+* **Story item:** GitHub-style panel for every market (UAE and Vietnam): `category · source` label →
+  **serif headline 19 px / 700 / 1.4 for every story** → 14 px muted summary → a subtle footer divider with
+  time, session and actions. White card, 1 px border, 8 px radius, 20 px padding.
 * **Section header:** 25 px / 700, uppercase eyebrow, 2 px rule, count label on the right. The UAE section's
   eyebrow reads `UAE`.
 * **Design tokens:** every colour / size / spacing / radius / shadow lives in `docs/design-tokens.css`; no
@@ -618,8 +619,8 @@ với bố cục tương đương. Lần chuyển đổi được ghi rõ trong 
 ### Chế độ song ngữ (`v=bi`)
 
 Mỗi tin là **hai thẻ riêng** (VI trái, EN phải) cùng chiều cao; trong mỗi thẻ, các hàng neo theo từng dòng:
-**nhãn → tiêu đề → tóm tắt → hàng nút** (`--bi-head-lines`, do `biHtml()` ước lượng 1–4 dòng). Ở màn hẹp
-(<768px) hai thẻ xếp dọc.
+**nhãn → tiêu đề → tóm tắt → footer** (`--bi-head-lines`, do `biHtml()` ước lượng 1–4 dòng). Footer giữ giờ,
+phiên và hành động thẳng hàng ở đáy thẻ. Ở màn hẹp (<768px) hai thẻ xếp dọc.
 
 ### Light / Dark / System
 
@@ -648,8 +649,9 @@ Hướng thiết kế: **nội dung dẫn dắt, công cụ lùi lại** — m�
   của `index.json`), **mờ + viền nét đứt** khi chưa có — không suy diễn dữ liệu.
 * **Hero ngày:** ngày tháng là headline (serif, 26–32 px); *Cả ngày / Sáng / Chiều* là segmented summary dạng
   text + số tabular (số tin theo thị trường đang chọn).
-* **News item:** dòng metadata (`chuyên mục · nguồn · giờ · phiên`, 11 px) → **headline serif 19 px / 700 /
-  1.4 cho mọi tin** → summary 14 px màu dịu, trong thẻ trắng (viền 1 px, bo 8 px, đệm 20 px).
+* **News item:** panel kiểu GitHub dùng chung cho mọi thị trường (UAE và Việt Nam): nhãn
+  `chuyên mục · nguồn` → **headline serif 19 px / 700 / 1.4 cho mọi tin** → summary 14 px màu dịu →
+  footer có đường kẻ mảnh với giờ, phiên và hành động. Thẻ trắng, viền 1 px, bo 8 px, đệm 20 px.
 * **Tiêu đề chuyên mục:** 25 px / 700, eyebrow in hoa, kẻ 2 px, nhãn đếm bên phải. Eyebrow của mục UAE là `UAE`.
 * **Design tokens:** mọi màu / cỡ chữ / khoảng cách / bo góc / bóng đổ nằm trong `docs/design-tokens.css`;
   không còn `style="..."` inline hay mã màu hard-code trong component.

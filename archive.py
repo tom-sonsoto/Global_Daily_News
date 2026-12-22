@@ -115,9 +115,65 @@ def _dau_tien(row, cac_cot):
     return ""
 
 
+# Mô tả của nguồn tin đôi khi đã bị cắt giữa câu.  Không đưa đoạn cụt đó
+# thẳng vào summary_en của trang/PDF: trả về rỗng để luồng dịch/tóm tắt hiện có
+# tạo lại một câu ngắn, thay vì hiển thị 'The…' hoặc một câu không có dấu kết.
+TOI_DA_TOM_TAT_EN = 240
+_RE_TOM_TAT_EN_CAT = re.compile(r"(?:\.{3}|…)")
+_RE_TOM_TAT_EN_DONG = re.compile(r"[.!?][\"'”’)\]]*$")
+_RE_TU_CUT_EN = re.compile(
+    r"\b(?:the|a|an|of|and|or|to|in|on|for|with|by|from|at|as)$", re.IGNORECASE
+)
+_NGUON_UAE = {"wam", "gulf news", "khaleej times", "emirates247", "google news rss (uae)"}
+
+
+def chuan_hoa_tom_tat_en(giatri):
+    """Trả về tóm tắt EN ngắn và đủ dấu, hoặc ``''`` nếu phải tạo lại.
+
+    Chỉ chấp nhận câu hoàn chỉnh, không chứa dấu ba chấm và không vượt
+    ``TOI_DA_TOM_TAT_EN`` ký tự.  Một câu thiếu dấu kết được bổ sung dấu ``.``;
+    một đoạn đã bị nguồn cắt hoặc quá dài bị loại để tránh vá bằng cụm cụt.
+    """
+    s = " ".join(str(giatri or "").split())
+    if not s or len(s) > TOI_DA_TOM_TAT_EN or _RE_TOM_TAT_EN_CAT.search(s):
+        return ""
+    if not _RE_TOM_TAT_EN_DONG.search(s):
+        s = s.rstrip(" ,;:-").rstrip()
+        if not s or _RE_TU_CUT_EN.search(s):
+            return ""
+        s += "."
+    return s if len(s) <= TOI_DA_TOM_TAT_EN else ""
+
+
+def la_tin_uae(it):
+    """Nhận diện tin UAE để chỉ áp dụng quy tắc chuyên biệt cho thị trường này."""
+    thi_truong = str(it.get("market") or it.get("country") or "").strip().lower()
+    nguon = str(it.get("source") or "").strip().lower()
+    return thi_truong == "uae" or nguon in _NGUON_UAE
+
+
+def chuan_hoa_tin_uae_khi_ghi(it):
+    """Chuẩn hóa `summary_en` và đánh dấu nguồn của bản tóm tắt UAE.
+
+    Mô tả `summary_en` lấy từ báo gốc chỉ là dữ liệu đầu vào, không phải bản tóm tắt
+    EN do Gemini viết.  Giữ `summary_en_ai=False` để PDF/giao diện không in nó trước
+    khi luồng dịch tạo bản EN mới.  Nếu người gọi đã cung cấp bản AI hợp lệ thì giữ
+    dấu xác nhận đó thay vì đánh dấu nhầm thành mô tả của báo.
+    """
+    if la_tin_uae(it) and "summary_en" in it:
+        da_tao_ai = it.get("summary_en_ai") is True
+        tom_tat = chuan_hoa_tom_tat_en(it.get("summary_en"))
+        it["summary_en"] = tom_tat
+        it["summary_en_ai"] = bool(da_tao_ai and tom_tat)
+        it["summary_en_source"] = "gemini" if it["summary_en_ai"] else "publisher"
+    return it
+
+
 # Cột tuỳ chọn của bảng nguồn UAE -> trường bổ sung của tin (không đụng tới các trường cũ)
 _COT_PHU = [
-    ("Tiêu đề EN", "title_en"), ("Tóm tắt EN", "summary_en"), ("Story ID", "story_id"), ("Tác giả", "author"),
+    ("Tiêu đề EN", "title_en"), ("Tóm tắt EN", "summary_en"),
+    ("Tóm tắt EN AI", "summary_en_ai"), ("Nguồn tóm tắt EN", "summary_en_source"),
+    ("Story ID", "story_id"), ("Tác giả", "author"),
     ("Giờ đăng ISO", "published_at"), ("Liên quan", "related_json"), ("Thị trường", "market"),
     ("Quyền nội dung", "content_rights"), ("Link suy ra", "link_suy_ra"), ("Loại nguồn", "source_type"),
     ("Cơ sở giờ", "time_basis"), ("Nguồn báo", "source"),
@@ -153,7 +209,9 @@ def _chuan_hoa(df, cot_tieu_de, cot_tom_tat, tach_nguon=False, nguon_mac_dinh=""
             v = _s(row.get(cot))
             if not v:
                 continue
-            if truong == "related_json":
+            if truong == "summary_en_ai":
+                tin[truong] = v.strip().lower() in {"1", "true", "yes", "on"}
+            elif truong == "related_json":
                 try:
                     lq = json.loads(v)
                 except ValueError:
@@ -273,6 +331,9 @@ def gop_ban_tin(cu, moi_theo_muc, ed, gio_hien_thi, ngay, cap_nhat_gio=True, bac
         chi_muc = {_khoa_tin(it): it for it in da_co}
         them = []
         for it in moi_theo_muc.get(id_muc, []):
+            # Chỉ làm sạch bản tóm tắt EN của tin UAE mới; mô tả gốc vẫn được
+            # giữ trong quá trình AI tóm tắt trước khi gọi hàm này.
+            it = chuan_hoa_tin_uae_khi_ghi(dict(it))
             if la_tin_rac(it):
                 print(f"  ⚠️ Bỏ tin rác (tiêu đề là mẫu giữ chỗ): {it.get('title')!r} — {it.get('source', '?')}")
                 continue
@@ -283,6 +344,8 @@ def gop_ban_tin(cu, moi_theo_muc, ed, gio_hien_thi, ngay, cap_nhat_gio=True, bac
                 if _tom_tat_yeu(ex.get("summary")) and not _tom_tat_yeu(it.get("summary")):
                     ex["summary"] = it["summary"]
                     ex.pop("summary_en", None)      # bản dịch tiếng Anh cũ không còn khớp -> sẽ được dịch lại
+                    ex.pop("summary_en_ai", None)
+                    ex.pop("summary_en_source", None)
                     ex.pop("tt_loi", None)
                     ex.pop("tt_lan", None)
                 # Chỉ bổ sung metadata còn thiếu; không ghi đè giờ/tiêu đề/

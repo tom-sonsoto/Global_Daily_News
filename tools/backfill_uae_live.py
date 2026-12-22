@@ -547,6 +547,13 @@ def _goi_gemini_mac_dinh() -> Optional[GoiGemini]:
     return goi_gemini
 
 
+def _goi_gemini_en_mac_dinh() -> Optional[GoiGemini]:
+    if not os.environ.get("GEMINI_API_KEY"):
+        return None
+    from main import goi_gemini_en
+    return goi_gemini_en
+
+
 def _phien_cho_ngay(ngay: str, phien_yeu_cau: Optional[str] = None) -> str:
     """Chọn phiên mà không gán nhãn lịch sử theo giờ giả của bài.
 
@@ -672,6 +679,7 @@ def chay_live(
     backfilled_at: Optional[str] = None,
     phien: Optional[str] = None,
     review_file: str = "",
+    goi_gemini_en: Optional[GoiGemini] = None,
 ) -> Dict[str, Any]:
     """Chạy backfill thật; dry_run chỉ đọc nguồn và in báo cáo.
 
@@ -753,7 +761,13 @@ def chay_live(
         raise RuntimeError("Không có tin UAE có ngày đăng hợp lệ trong khoảng yêu cầu; không ghi kho.")
     if goi_gemini is None:
         goi_gemini = _goi_gemini_mac_dinh()
-    if goi_gemini is None:
+        if goi_gemini_en is None:
+            goi_gemini_en = _goi_gemini_en_mac_dinh()
+    elif goi_gemini_en is None:
+        # Khi test/người gọi tiêm một fake Gemini, dùng nó cho cả hai luồng thay vì
+        # vô tình gọi API thật; production mặc định nhận wrapper EN riêng ở trên.
+        goi_gemini_en = goi_gemini
+    if goi_gemini is None and goi_gemini_en is None:
         in_log("  ⚠️ Thiếu GEMINI_API_KEY: vẫn lưu metadata, tóm tắt VN sẽ được sửa ở lần sau.")
     if review_result is not None:
         # Only missing approved records are summarized/written.  In particular,
@@ -761,6 +775,9 @@ def chay_live(
         for ngay, items in sorted(items_for_write.items()):
             if items:
                 _tom_tat_ai(items, goi_gemini, in_log)
+                if goi_gemini_en is not None:
+                    from translate_en import tao_tom_tat_en_cho_tin
+                    tao_tom_tat_en_cho_tin(items, goi_gemini_en)
         write_result = uae_review_apply.apply_reviewed(
             review_plan, review_result, archive.DATA_DIR, backfilled_at,
             edition=phien, preserve_days=preserve_days,
@@ -792,11 +809,11 @@ def chay_live(
             if them:
                 tk["ngay_thay_doi"].append(ngay)
     if tk["ngay_thay_doi"]:
-        if goi_gemini is not None and review_result is None:
+        if goi_gemini_en is not None and review_result is None:
             try:
                 from translate_en import dich_kho_luu_tru
                 dich_kho_luu_tru(
-                    goi_gemini, toi_da=max(200, len(tk["ngay_thay_doi"]) * 100),
+                    goi_gemini_en, toi_da=max(200, len(tk["ngay_thay_doi"]) * 100),
                     thu_muc=archive.DATA_DIR, ngay_chi_dinh=tk["ngay_thay_doi"],
                 )
             except Exception as e:

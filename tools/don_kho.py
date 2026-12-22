@@ -260,6 +260,15 @@ def _gop(giu, bo):
     for f in ("title_en", "summary_en"):
         if not (giu.get(f) or "").strip() and (bo.get(f) or "").strip():
             giu[f] = bo[f]
+    # Không để một bản mô tả nguồn UAE mới lấn át bản EN do Gemini đã tạo khi
+    # gộp trùng.  Nhãn nguồn phải đi cùng summary_en, không được tách rời.
+    for f in ("summary_en_ai", "summary_en_source"):
+        if f not in giu and f in bo:
+            giu[f] = bo[f]
+    if giu.get("summary_en_source") == "publisher" and bo.get("summary_en_ai") is True:
+        giu["summary_en"] = bo.get("summary_en", "")
+        giu["summary_en_ai"] = True
+        giu["summary_en_source"] = "gemini"
     return giu
 
 
