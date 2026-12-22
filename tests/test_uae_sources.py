@@ -240,10 +240,10 @@ def test_chinh_sach_loc_off_giu_het_va_keep_only_mac_dinh_loai_tin_khong_tin_hie
 
 def test_dang_ky_hai_nguon_dung_endpoint_nguoi_dung_cung_cap():
     ds = {s.source_id: s for s in nguon_thu()}
-    assert ds["uae_gulf_news"].api_endpoint == "https://gulfnews.com/api/v1/collections/trending-stories?limit=100"
+    assert ds["uae_gulf_news"].api_endpoint == "https://gulfnews.com/api/v1/collections/latest-stories?limit=1000"
     assert ds["uae_khaleej_times"].api_endpoint == "https://www.khaleejtimes.com/contentapi/v1/infinitestories/uae?story_flag=false"
     for s in ds.values():
-        assert s.api_key_env == "" and s.params["verified"] is False and s.params["filter_policy"] == "keep_only"
+        assert s.api_key_env == "" and s.params["verified"] is False and s.params["filter_policy"] == "keep_relevant"
         assert "ĐIỀU KHOẢN" in s.note
 
 

@@ -867,7 +867,7 @@ def thu_thap(
     Không bao giờ ném lỗi ra ngoài vì một nguồn lỗi: lỗi được ghi vào thống kê và trạng thái nguồn.
     """
     import os
-    from signal_filter import phan_loai, tai_cau_hinh
+    from signal_filter import giu_theo_chinh_sach, phan_loai, tai_cau_hinh
 
     env = dict(os.environ) if env is None else env
     http_get_mo = http_get
@@ -1037,7 +1037,7 @@ def thu_thap(
         it["loc"], it["loc_ly_do"] = r["decision"], r["reason"]
         if r.get("lane"):
             it["lane"] = r["lane"]
-        giu_tin = cs == "off" or r["decision"] == "keep" or (cs == "keep_and_review" and r["decision"] == "review")
+        giu_tin = giu_theo_chinh_sach(cs, r)
         if not giu_tin:
             tk["bi_loc"] += 1
             ghi_loai(it, f"loc_{r['decision']}:{r['reason']}")

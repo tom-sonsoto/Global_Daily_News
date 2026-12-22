@@ -183,6 +183,27 @@ def gan_nhan(it: Dict[str, Any], cau_hinh: Optional[Dict[str, Any]] = None) -> D
     return r
 
 
+def giu_theo_chinh_sach(chinh_sach: str, danh_gia: Dict[str, Any]) -> bool:
+    """Quyết định giữ một tin theo chính sách của từng nguồn.
+
+    ``keep_relevant`` là chính sách dành cho các feed UAE rộng: vẫn giữ mọi
+    tín hiệu lõi và bối cảnh địa chính trị, nhưng không tự giữ tin ``review``
+    chung hoặc tin có xung đột với nhóm drop (ví dụ hình sự có từ khoá ngân hàng).
+    ``keep_and_review`` được giữ nguyên để tương thích với caller cũ.
+    """
+    decision = danh_gia.get("decision")
+    if chinh_sach == "off" or decision == "keep":
+        return True
+    if chinh_sach == "keep_and_review" and decision == "review":
+        return True
+    if chinh_sach == "keep_relevant" and decision == "review":
+        return bool(
+            danh_gia.get("lane") == "B"
+            and danh_gia.get("reason") == "boi_canh_thieu_kenh_tac_dong"
+        )
+    return False
+
+
 def _khoa_loai(b: Dict[str, Any]) -> Tuple[str, str]:
     return (str(b.get("link") or ""), str(b.get("title") or ""))
 

@@ -114,6 +114,9 @@ def test_explicit_range_does_not_include_update_day(tmp_path, monkeypatch):
     assert tk["ung_dung"] == 2
     assert tk["ngoai_khoang"] == 1
     assert tk["ngay_cap_nhat"] == "2026-12-21"
+    bao_cao = live._bao_cao(tk)
+    assert len(bao_cao["ngay"]["2026-12-01"]["cac_ung_vien"]) == 1
+    assert len(bao_cao["ngay"]["2026-12-20"]["cac_ung_vien"]) == 1
     assert not data_dir.exists()
     assert not (tmp_path / "pdf").exists()
 
@@ -135,6 +138,27 @@ def test_gulf_offset_tang_theo_so_muc_va_gioi_han_trang(monkeypatch):
         fields = parse_qs(urlsplit(url).query)["fields"][0].split(",")
         assert "first-published-at" in fields
         assert "headline" in fields and "slug" in fields
+
+
+def test_gulf_dung_limit_lon_va_offset_theo_so_muc_thuc(monkeypatch):
+    monkeypatch.setattr(live.time, "sleep", lambda _: None)
+    source = _source()
+    source.api_endpoint = "https://gulfnews.com/api/v1/collections/latest-stories?limit=1000"
+    # Mô phỏng server trả 100 mục dù client yêu cầu 1000; không được dừng sau
+    # trang đầu hoặc nhảy offset sai.
+    page0 = _gn_raw([
+        (f"cap-{i}", f"Story {i}", "2026-12-20T10:00:00+00:00", None, True)
+        for i in range(100)
+    ])
+    page1 = _gn_raw([
+        ("next", "Next page", "2026-12-19T10:00:00+00:00", None, True),
+    ])
+    http = FakeHttp({0: page0, 100: page1, 101: {"items": []}})
+    tin, tk = live._doc_gulf(source, http, 3, lambda _: None)
+    assert len(tin) == 101
+    assert tk["page_size"] == 1000
+    assert [parse_qs(urlsplit(u).query)["offset"] for u in http.urls] == [["0"], ["100"], ["101"]]
+    assert all(parse_qs(urlsplit(u).query)["limit"] == ["1000"] for u in http.urls)
 
 
 def test_dry_run_khong_goi_ai_va_khong_ghi_kho(tmp_path, monkeypatch):

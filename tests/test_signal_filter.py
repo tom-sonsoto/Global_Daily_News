@@ -92,6 +92,19 @@ def test_tin_chua_chac_khong_bi_loai(cfg):
     assert r["decision"] == "review"
 
 
+def test_keep_relevant_chi_giu_tin_hieu_va_boi_canh_dia_chinh_tri(cfg):
+    tin_hieu = sf.phan_loai(_tin("UAE central bank cuts interest rates"), cfg)
+    dia_chinh_tri = sf.phan_loai(_tin("US F-16 pilot in good condition after fighter downed near Iran"), cfg)
+    review_chung = sf.phan_loai(_tin("Tổng thống Trump nói Tổng thống Putin dự trực tuyến Hội nghị G20"), cfg)
+    xung_dot = sf.phan_loai(_tin("Six suspected gang members arrested over bank card fraud"), cfg)
+    assert sf.giu_theo_chinh_sach("keep_relevant", tin_hieu)
+    assert sf.giu_theo_chinh_sach("keep_relevant", dia_chinh_tri)
+    assert not sf.giu_theo_chinh_sach("keep_relevant", review_chung)
+    assert not sf.giu_theo_chinh_sach("keep_relevant", xung_dot)
+    # Chính sách cũ vẫn giữ nguyên để không làm đổi caller bên ngoài.
+    assert sf.giu_theo_chinh_sach("keep_and_review", review_chung)
+
+
 def test_ghi_co_thuc_the_uae(cfg):
     assert sf.phan_loai(_tin("Dubai property prices rise", category="Bất động sản"), cfg)["uae"] is True
     assert sf.phan_loai(_tin("Hà Nội mở thêm tuyến buýt"), cfg)["uae"] is False

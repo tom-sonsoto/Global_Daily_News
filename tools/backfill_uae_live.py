@@ -34,7 +34,7 @@ import dedup  # noqa: E402
 import source_registry as sr  # noqa: E402
 import uae_sources as us  # noqa: E402
 import uae_metadata as um  # noqa: E402
-from signal_filter import phan_loai, tai_cau_hinh  # noqa: E402
+from signal_filter import giu_theo_chinh_sach, phan_loai, tai_cau_hinh  # noqa: E402
 
 MUI_GIO_VN = ZoneInfo("Asia/Ho_Chi_Minh")
 GOOGLE_NEWS_ID = "uae_google_news"
@@ -77,7 +77,9 @@ GULF_NEWS_API_FIELDS = ",".join((
 def _url_phan_trang(
     endpoint: str, offset: int, limit: int = 100, fields: Optional[str] = None
 ) -> str:
-    if offset < 0 or not 1 <= limit <= 100:
+    # Gulf latest-stories đã được kiểm tra với limit=1000.  Giới hạn này
+    # chỉ áp dụng cho builder live; các adapter khác vẫn dùng giá trị riêng.
+    if offset < 0 or not 1 <= limit <= 1000:
         raise ValueError("offset/limit không hợp lệ")
     p = urlsplit(endpoint)
     q = dict(parse_qsl(p.query, keep_blank_values=True))
@@ -159,13 +161,22 @@ def _doc_gulf(
     ad = us.GulfNewsAdapter(source.api_endpoint)
     ket_qua: List[us.TinTho] = []
     da_thay = set()
-    tk: Dict[str, Any] = {"trang": 0, "muc": 0, "bo_qua": 0, "dung_vi_trang_lap": False}
+    # latest-stories hỗ trợ limit=1000.  Đọc limit từ endpoint thay vì giả
+    # định 100; nếu server chỉ trả ít hơn, offset vẫn tăng theo số mục thật.
+    try:
+        page_size = int(dict(parse_qsl(urlsplit(source.api_endpoint).query)).get("limit", "100"))
+    except (TypeError, ValueError) as e:
+        raise ValueError("limit Gulf News không hợp lệ") from e
+    if not 1 <= page_size <= 1000:
+        raise ValueError("limit Gulf News phải từ 1 đến 1000")
+    offset = 0
+    tk: Dict[str, Any] = {
+        "trang": 0, "muc": 0, "bo_qua": 0, "dung_vi_trang_lap": False,
+        "page_size": page_size, "offset_cuoi": 0,
+    }
     for so_trang in range(so_trang_toi_da):
-        # Chỉ dùng trang 100 mục theo cấu trúc API đã biết.  Không suy ra một
-        # cơ chế offset theo số phần tử trả về khi chưa có bằng chứng phân trang.
-        offset = so_trang * 100
         url = _url_phan_trang(
-            source.api_endpoint, offset, 100, fields=GULF_NEWS_API_FIELDS
+            source.api_endpoint, offset, page_size, fields=GULF_NEWS_API_FIELDS
         )
         ma_http, raw = http_get(url)
         if ma_http != 200:
@@ -187,11 +198,14 @@ def _doc_gulf(
         tk["trang"] += 1
         tk["muc"] += len(raw_items)
         tk["bo_qua"] += bo
+        tk["offset_cuoi"] = offset + len(raw_items)
         in_log(f"  -> {source.source_id}: trang {so_trang + 1}, offset={offset}, "
-               f"{len(raw_items)} mục/{len(tin)} tin hợp lệ.")
-        # Một trang ngắn được coi là hết; không tiếp tục dò offset khi API
-        # chưa chứng minh được cơ chế phân trang lịch sử.
-        if len(raw_items) < 100:
+               f"{len(raw_items)} mục/{len(tin)} tin hợp lệ (limit={page_size}).")
+        offset += len(raw_items)
+        # Với page size nhỏ, trang ngắn là dấu hiệu hết lịch sử như trước.
+        # Với page size lớn, có thể server giới hạn số mục trả về; tiếp tục
+        # cho tới khi gặp trang rỗng/lặp hoặc hết số trang cho phép.
+        if len(raw_items) < page_size and page_size <= 100:
             break
         time.sleep(0.35)
     return ket_qua, tk
@@ -313,9 +327,7 @@ def thu_thap_live(
             except Exception as e:
                 in_log(f"  ⚠️ Không phân loại được {it.get('title', '')[:80]!r}: {e}")
                 danh_gia = {"decision": "review", "reason": "loi_bo_loc", "lane": None}
-            giu = chinh_sach == "off" or danh_gia.get("decision") == "keep" or (
-                chinh_sach == "keep_and_review" and danh_gia.get("decision") == "review"
-            )
+            giu = giu_theo_chinh_sach(chinh_sach, danh_gia)
             if not giu:
                 tk["bi_loc"] += 1
                 continue
@@ -560,6 +572,17 @@ def _xuat_pdf_cho_ngay(ngay: str, in_log: Log, phien: Optional[str] = None) -> i
     return so
 
 
+def _mau_ung_vien(x: Dict[str, Any]) -> Dict[str, Any]:
+    """Metadata tối thiểu đủ để rà soát từng ứng viên trong log dry-run."""
+    return {
+        "title": x.get("title", ""), "published_at": x.get("published_at", ""),
+        "published_date": x.get("published_date", ""), "time_basis": x.get("time_basis", ""),
+        "updated_at": x.get("updated_at", ""), "source": x.get("source", ""),
+        "story_id": x.get("story_id", ""), "link": x.get("link", ""),
+        "loc": x.get("loc", ""), "loc_ly_do": x.get("loc_ly_do", ""),
+    }
+
+
 def _bao_cao(tk: Dict[str, Any]) -> Dict[str, Any]:
     theo_ngay = tk.get("theo_ngay", {})
     return {
@@ -586,11 +609,13 @@ def _bao_cao(tk: Dict[str, Any]) -> Dict[str, Any]:
         "pdf_da_tao": tk.get("pdf_da_tao", 0),
         "loi_pdf": tk.get("loi_pdf", []),
         "ngay": {
-            d: {"so_tin": len(ds), "mau": [
-                {"title": x.get("title", ""), "published_at": x.get("published_at", ""),
-                 "source": x.get("source", ""), "story_id": x.get("story_id", ""),
-                 "link": x.get("link", "")} for x in ds[:3]
-            ]} for d, ds in sorted(theo_ngay.items())
+            d: {
+                "so_tin": len(ds),
+                "mau": [_mau_ung_vien(x) for x in ds[:3]],
+                # Không cắt danh sách ở 3 tin: đây là danh sách cần diff-review
+                # trước khi ghi kho/PDF.  Log/artifact vẫn chỉ chứa metadata.
+                "cac_ung_vien": [_mau_ung_vien(x) for x in ds],
+            } for d, ds in sorted(theo_ngay.items())
         },
     }
 
@@ -708,7 +733,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--den-ngay", default="", help="Ngày kết thúc bù lịch sử, YYYY-MM-DD")
     p.add_argument("--dry-run", action="store_true", help="Gọi nguồn thật nhưng không AI/ghi kho/PDF")
     p.add_argument("--toi-da-moi-ngay", type=int, default=0, help="Tối đa tin mới/ngày; 0 = không giới hạn")
-    p.add_argument("--so-trang-toi-da", type=int, default=12, help="Số trang API Gulf News tối đa")
+    p.add_argument("--so-trang-toi-da", type=int, default=12, help="Số trang Gulf News tối đa, theo limit cấu hình")
     p.add_argument("--phien", choices=("sang", "chieu"), default="", help="Chọn rõ phiên sáng/chiều khi ghi kho")
     args = p.parse_args(argv)
     try:

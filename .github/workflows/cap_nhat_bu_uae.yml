@@ -34,7 +34,7 @@ on:
         required: false
         default: "0"
       so_trang_toi_da:
-        description: "Số trang API Gulf News tối đa (không suy ra phân trang lịch sử chưa xác minh)"
+        description: "Số trang API Gulf News tối đa; mỗi trang dùng limit/offset đã kiểm tra"
         required: false
         default: "12"
       phien:
