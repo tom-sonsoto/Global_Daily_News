@@ -108,6 +108,12 @@ def test_apply_preserves_old_items_and_dec21_and_is_idempotent(tmp_path):
     added = [x for x in uae["items"] if x.get("review_decision") == "keep"]
     assert all(x["content_rights"] == "metadata_only" for x in added)
     assert all(x["link"] and x["published_at"] for x in added)
+    target_doc = json.loads((data_dir / "2026-12-08.json").read_text(encoding="utf-8"))
+    target_items = next(x for x in target_doc["sections"] if x["id"] == "uae-news")["items"]
+    target = next(x for x in target_items if x["story_id"] == "gn:36dab1d7-d5f9-4a67-9162-eeed4cf0d707")
+    assert target["published_at"] == "2026-12-08T16:35:31.045Z"
+    assert target["verified_first_published_at"] == "2026-12-08T16:35:31.045Z"
+    assert target["report_published_at"] == "2026-12-08T16:35:31+00:00"
     assert not any(x["story_id"] == "gn:34107ac3-79e7-4d88-af75-a117553588b2" for x in uae["items"])
 
     # A second reconciliation sees exact stored keys and writes nothing.

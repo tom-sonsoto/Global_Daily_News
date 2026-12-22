@@ -54,6 +54,11 @@ def _same_instant(left: Any, right: Any) -> bool:
     return a is not None and b is not None and a == b
 
 
+def publication_timestamp(row: Dict[str, Any]) -> str:
+    """Prefer the review's verified precise first-publication timestamp."""
+    return row.get("verified_first_published_at") or row["published_at"]
+
+
 def _check_range(value: Iterable[str], label: str) -> List[str]:
     days = list(value)
     if len(days) != 2:
@@ -120,6 +125,9 @@ def load_review(path: os.PathLike | str) -> Dict[str, Any]:
             raise ReviewError(f"row {index} is assigned to the wrong day")
         if not _iso(row["published_at"]):
             raise ReviewError(f"row {index} lacks a verified publication timestamp")
+        if row.get("verified_first_published_at"):
+            if not _iso(row["verified_first_published_at"]) or _day_vn(row["verified_first_published_at"]) != day:
+                raise ReviewError(f"row {index} has an invalid verified first-publication timestamp")
         day_id, day_link = (day, row["story_id"]), (day, row["link"])
         if day_id in seen_day_ids or day_link in seen_day_links:
             raise ReviewError(f"row {index} duplicates an exact day+ID/link key")
@@ -137,6 +145,11 @@ def load_review(path: os.PathLike | str) -> Dict[str, Any]:
         matches = [row for row in rows if row["story_id"] == target.get("story_id")]
         if len(matches) != 1 or matches[0]["decision"] != "keep" or target.get("decision") != "keep":
             raise ReviewError("a target business story is not approved keep")
+        row = matches[0]
+        if target.get("verified_first_published_at") != row.get("verified_first_published_at"):
+            raise ReviewError("target business story timestamp does not match its review row")
+        if target.get("report_published_at") != row["published_at"]:
+            raise ReviewError("target business story report timestamp does not match its review row")
     return plan
 
 
@@ -168,9 +181,14 @@ def matching_rows(item: Dict[str, Any], rows_by_day: Dict[str, List[Dict[str, An
 def _canonical_item(fresh: Dict[str, Any], row: Dict[str, Any], plan: Dict[str, Any]) -> Dict[str, Any]:
     """Use fresh descriptive metadata but the reviewed identity/time fields."""
     item = {key: copy.deepcopy(value) for key, value in fresh.items() if not key.startswith("_")}
-    for field in ("story_id", "link", "source", "title", "published_at", "published_date", "updated_at"):
+    for field in ("story_id", "link", "source", "title", "published_date", "updated_at"):
         item[field] = row.get(field, "")
-    item["time"] = us.sang_gio_vn(row["published_at"])
+    published = publication_timestamp(row)
+    item["published_at"] = published
+    item["time"] = us.sang_gio_vn(published)
+    if row.get("verified_first_published_at"):
+        item["verified_first_published_at"] = row["verified_first_published_at"]
+        item["report_published_at"] = row["published_at"]
     item["title_en"] = row["title"]
     item["time_basis"] = row.get("effective_time_basis") or "published"
     item["content_rights"] = "metadata_only"
@@ -244,7 +262,11 @@ def reconcile(
             # original publication instant must still agree.
             if fresh.get("link") != row["link"]:
                 reasons.append("link_changed")
-            if not _same_instant(fresh.get("published_at"), row["published_at"]):
+            fresh_matches_report = _same_instant(fresh.get("published_at"), row["published_at"])
+            fresh_matches_verified = bool(row.get("verified_first_published_at")) and _same_instant(
+                fresh.get("published_at"), row["verified_first_published_at"]
+            )
+            if not (fresh_matches_report or fresh_matches_verified):
                 reasons.append("original_publication_timestamp_changed_or_missing")
             if fresh.get("source") and fresh.get("source") != row["source"]:
                 reasons.append("publisher_changed")
@@ -417,7 +439,10 @@ def apply_reviewed(
             them_truong(new_item, "Quốc tế")
             new_item["story_id"] = row["story_id"]
             new_item["link"] = row["link"]
-            new_item["published_at"] = row["published_at"]
+            new_item["published_at"] = publication_timestamp(row)
+            if row.get("verified_first_published_at"):
+                new_item["verified_first_published_at"] = row["verified_first_published_at"]
+                new_item["report_published_at"] = row["published_at"]
             new_item["content_rights"] = "metadata_only"
             section["items"].append(new_item)
         if old:
