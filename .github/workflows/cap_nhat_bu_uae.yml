@@ -47,13 +47,95 @@ on:
         description: "Thư mục RSS/XML mock local"
         required: false
         default: "tests/fixtures/uae_backfill"
+      review_job_id:
+        description: "Job ID của dry-run cũ để xuất metadata review (không chạy backfill)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
 
 jobs:
+  review-original:
+    if: inputs.review_job_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - name: Download original text job log
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_ID: ${{ inputs.review_job_id }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/actions/jobs/${JOB_ID}/logs" > /tmp/uae_original_job.log
+      - name: Emit candidate metadata annotations
+        env:
+          JOB_ID: ${{ inputs.review_job_id }}
+        run: |
+          python - <<'PY'
+          import base64
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          job_id = int(os.environ["JOB_ID"])
+          raw = Path("/tmp/uae_original_job.log").read_text(encoding="utf-8-sig", errors="replace")
+          prefix = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\s?")
+          text = "\n".join(prefix.sub("", line) for line in raw.splitlines())
+          marker = text.find("BÁO CÁO LIVE DRY-RUN")
+          if marker < 0:
+              raise RuntimeError("UAE dry-run report marker not found")
+          start = text.find("{", marker)
+          if start < 0:
+              raise RuntimeError("UAE dry-run JSON not found")
+          report, _ = json.JSONDecoder().raw_decode(text[start:])
+          days = report.get("ngay") or {}
+          counts = {date: len((day.get("cac_ung_vien") or [])) for date, day in days.items()}
+          if any((day.get("so_tin") != counts[date]) for date, day in days.items()):
+              raise RuntimeError("Daily candidate count mismatch")
+          total = sum(counts.values())
+          if report.get("ung_dung") != total:
+              raise RuntimeError(f"Candidate total mismatch: {report.get('ung_dung')} != {total}")
+
+          def emit(title, payload):
+              encoded = base64.b64encode(
+                  json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+              ).decode("ascii")
+              print(f"::notice title={title}::{encoded}")
+
+          counters = [
+              "doc", "thieu_ngay_dang", "thieu_tieu_de", "ngoai_khoang", "loai_muc",
+              "bi_loc", "trung_lo", "trung_kho", "bo_qua_robots", "ung_dung", "da_them",
+              "ngay_thay_doi", "ngay_thieu", "pdf_da_tao", "loi_pdf",
+          ]
+          emit("UAE.review.summary", {
+              "kind": "uae_review_summary",
+              "source_run_id": 50962919091,
+              "source_job_id": job_id,
+              "backfilled_at": report.get("backfilled_at"),
+              "tu_ngay": report.get("tu_ngay"),
+              "den_ngay": report.get("den_ngay"),
+              "counters": {key: report.get(key) for key in counters},
+              "day_counts": counts,
+              "total_candidates": total,
+          })
+          for date in sorted(days):
+              candidates = days[date].get("cac_ung_vien") or []
+              emit(f"UAE.review.{date}", {
+                  "kind": "uae_candidate_day",
+                  "source_run_id": 50962919091,
+                  "source_job_id": job_id,
+                  "date": date,
+                  "candidates": candidates,
+              })
+          print(f"::notice title=UAE.review.complete::Reconciled {total} candidates from job {job_id}")
+          PY
+
   offline-mock:
-    if: inputs.che_do == 'mock'
+    if: inputs.che_do == 'mock' && inputs.review_job_id == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
