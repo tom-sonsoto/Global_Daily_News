@@ -588,7 +588,8 @@ def _bao_cao(tk: Dict[str, Any]) -> Dict[str, Any]:
         "ngay": {
             d: {"so_tin": len(ds), "mau": [
                 {"title": x.get("title", ""), "published_at": x.get("published_at", ""),
-                 "source": x.get("source", "")} for x in ds[:3]
+                 "source": x.get("source", ""), "story_id": x.get("story_id", ""),
+                 "link": x.get("link", "")} for x in ds[:3]
             ]} for d, ds in sorted(theo_ngay.items())
         },
     }
