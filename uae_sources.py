@@ -740,6 +740,20 @@ def _dem_tin(tin: List[TinTho]) -> int:
     return len(tin)
 
 
+def tim_chuyen_muc_bi_loai(t: TinTho, loai_muc: set) -> str:
+    """Tìm chuyên mục bị loại theo tên hoặc đường dẫn do nhà xuất bản cung cấp.
+
+    Một số API chỉ gán tên hẹp như ``IPL`` trong khi URL đã có tiền tố
+    ``/sport/cricket/ipl``.  Chỉ đọc đường dẫn từ link đã được adapter kiểm
+    tra host, không suy ra chuyên mục từ tiêu đề hoặc toàn văn bài.
+    """
+    for chuyen_muc in t.sections:
+        if str(chuyen_muc).strip().lower() in loai_muc:
+            return str(chuyen_muc)
+    duong_dan = [x.lower() for x in urlsplit(t.link).path.strip("/").split("/") if x]
+    return next((x for x in duong_dan if x in loai_muc), "")
+
+
 def co_ngay_dang_luu(t: TinTho) -> bool:
     """Kiểm tra ngày đăng có thể dùng trong luồng thu thập thường.
 
@@ -901,7 +915,7 @@ def thu_thap(
                 ghi_loai(it, "thieu_ngay_dang")
                 continue
             # Tầng 0 (theo chuyên mục do chính báo gán): bỏ thể thao/giải trí/lối sống trước mọi xử lý khác
-            trung_muc = next((x for x in t.sections if x.strip().lower() in loai_muc), "")
+            trung_muc = tim_chuyen_muc_bi_loai(t, loai_muc)
             if trung_muc:
                 tk["bi_loc"] += 1
                 ghi_loai(it, f"loai_muc_nguon:{trung_muc}")

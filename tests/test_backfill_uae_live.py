@@ -161,6 +161,26 @@ def test_gulf_dung_limit_lon_va_offset_theo_so_muc_thuc(monkeypatch):
     assert all(parse_qs(urlsplit(u).query)["limit"] == ["1000"] for u in http.urls)
 
 
+def test_backfill_loai_duong_dan_sport_khi_ten_chuyen_muc_chi_la_ipl(tmp_path, monkeypatch):
+    monkeypatch.setattr(live.archive, "DATA_DIR", str(tmp_path / "data"))
+    source = _source()
+    source.params = {"filter_policy": "off", "exclude_sections": ["sport", "cricket"]}
+    raw = _gn_raw([(
+        "ipl", "Delhi Capitals name KL Rahul captain for IPL 2027",
+        "2026-12-14T10:49:17+00:00", None, True,
+    )])
+    raw["items"][0]["story"]["slug"] = "sport/cricket/ipl/delhi-capitals"
+    raw["items"][0]["story"]["sections"] = [
+        {"name": "IPL", "section-url": "https://gulfnews.com/sport/cricket/ipl"}
+    ]
+    theo_ngay, tk = live.thu_thap_live(
+        "2026-12-14", "2026-12-14", http_get=FakeHttp({0: raw}),
+        nguon=[source], env={}, in_log=lambda _: None,
+    )
+    assert theo_ngay == {}
+    assert tk["loai_muc"] == 1
+
+
 def test_dry_run_khong_goi_ai_va_khong_ghi_kho(tmp_path, monkeypatch):
     monkeypatch.setattr(live.archive, "DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(live.archive, "PDF_DIR", str(tmp_path / "pdf"))

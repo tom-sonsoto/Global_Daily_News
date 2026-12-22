@@ -315,7 +315,7 @@ def thu_thap_live(
             elif not (bat_dau <= ngay <= ket_thuc):
                 tk["ngoai_khoang"] += 1
                 continue
-            trung_muc = next((x for x in t.sections if x.strip().lower() in loai_muc), "")
+            trung_muc = us.tim_chuyen_muc_bi_loai(t, loai_muc)
             if trung_muc:
                 tk["loai_muc"] += 1
                 continue

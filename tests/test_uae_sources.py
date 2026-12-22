@@ -295,3 +295,17 @@ def test_loai_theo_chuyen_muc_cua_bao_truoc_khi_xet_noi_dung(tmp_path):
     assert tieu_de not in [i["title"] for i in items]
     assert any(l["title"] == tieu_de and l["ly_do"] == "loai_muc_nguon:Cricket" for l in loai)
     assert any("central bank" in i["title"] for i in items)
+
+
+def test_loai_theo_duong_dan_chuyen_muc_khi_ten_chi_la_ipl(tmp_path):
+    """API thật có thể trả sections=[IPL] nhưng URL mang /sport/cricket/ipl."""
+    tieu_de = "Delhi Capitals name KL Rahul captain for IPL 2027"
+    b = gn_bai("c2", tieu_de, "sport/cricket/ipl/delhi-capitals")
+    b["story"]["sections"] = [{"name": "IPL", "section-url": "https://gulfnews.com/sport/cricket/ipl"}]
+    items, loai, _ = chay(
+        tmp_path,
+        kt=(200, {"status": "success", "data": []}),
+        gn=(200, {"items": [b]}),
+    )
+    assert items == []
+    assert [(x["title"], x["ly_do"]) for x in loai] == [(tieu_de, "loai_muc_nguon:sport")]
