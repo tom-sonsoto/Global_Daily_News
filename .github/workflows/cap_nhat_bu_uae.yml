@@ -142,6 +142,14 @@ jobs:
             docs/pdf/
           if-no-files-found: warn
           retention-days: 7
+      - name: Luu bao cao dang van ban de ra soat
+        if: always() && inputs.dry_run
+        uses: actions/upload-artifact@v7
+        with:
+          path: uae_backfill_report.log
+          archive: false
+          if-no-files-found: warn
+          retention-days: 7
       - name: Commit va push du lieu vao ref dang chay
         if: inputs.dry_run == false
         env:
