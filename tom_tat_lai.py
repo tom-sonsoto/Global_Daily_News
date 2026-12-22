@@ -79,6 +79,8 @@ def _ap_dung(lo, ket_qua):
         if tt and not _tom_tat_yeu(tt):
             it["summary"] = tt
             it.pop("summary_en", None)       # bản dịch cũ không còn khớp -> sẽ được dịch lại
+            it.pop("summary_en_ai", None)
+            it.pop("summary_en_source", None)
             it.pop("tt_loi", None)
             it.pop("tt_lan", None)
             da_sua += 1

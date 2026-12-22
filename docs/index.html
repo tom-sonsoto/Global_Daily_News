@@ -600,7 +600,6 @@
   @media (max-width: 1023px) {                 /* màn hình hẹp: phủ đều vừa đủ để chữ ngoài thẻ vẫn rõ */
     .marketbg__core { -webkit-mask-image: none; mask-image: none; opacity: 0.5; }
   }
-
   /* Dark mode cần lớp phủ đậm hơn để ảnh thị trường không làm chữ ngoài thẻ mất tương phản. */
   :root[data-theme="dark"] .marketbg__scrim { opacity: max(var(--market-scrim, 0.35), 0.72); }
   :root[data-theme="dark"] .marketbg__core { opacity: 0.68; }
@@ -858,6 +857,7 @@
   /* Mỗi tin là một thẻ trắng tách bạch, không còn dải chữ liền mạch */
   .story {
     position: relative;
+    display: flex; flex-direction: column;
     padding: var(--space-5);
     margin-bottom: var(--space-4);
     background: var(--color-surface);
@@ -879,11 +879,14 @@
     font-variant-numeric: tabular-nums;
   }
   .story__cat {
+    display: inline-flex; align-items: center;
+    padding: 2px 6px;
     font-weight: var(--weight-semi); letter-spacing: var(--tracking-wide);
     text-transform: uppercase; font-size: var(--text-2xs);
-    color: var(--color-brand);
+    color: var(--color-brand); background: var(--color-surface-alt);
+    border: 1px solid var(--color-border-subtle); border-radius: var(--radius-sm);
   }
-  .story__src { color: var(--color-text-secondary); }
+  .story__src { color: var(--color-text-secondary); font-weight: var(--weight-medium); }
   .story__time { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-muted); }
   .story__ed {
     padding: 1px 6px; border-radius: var(--radius-xs);
@@ -895,6 +898,19 @@
   .story__flag { font-size: var(--text-2xs); color: var(--color-text-faint); font-style: italic; }
   /* Bản tiếng Anh thiếu tóm tắt: ghi chú nghiêng, không giả làm nội dung dịch */
   .story__summary--pending { color: var(--color-text-muted); font-style: italic; }
+
+  /* Footer kiểu panel GitHub: tách metadata khỏi nội dung, neo hành động bên phải.
+     Dùng chung cho mọi thị trường, kể cả UAE và Việt Nam. */
+  .story__footer {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+    margin-top: var(--space-4); padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .story__details {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+    min-width: 0; font-size: var(--text-xs); color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
 
   /* Mọi tiêu đề cùng một cỡ — không còn tin đầu to hơn */
   .story__headline {
@@ -927,7 +943,7 @@
   /* Hành động: chỉ hiện khi trỏ chuột hoặc khi focus bàn phím */
   .story__acts {
     display: flex; align-items: center; gap: var(--space-1);
-    margin-top: var(--space-2);
+    margin: 0 0 0 auto;
     opacity: 0; transition: opacity var(--dur-fast) var(--ease-out);
   }
   .story:hover .story__acts,
@@ -943,6 +959,10 @@
   .act:hover { color: var(--color-brand); background: var(--color-surface-alt); border-color: var(--color-border); }
   .act[aria-pressed="true"] { color: var(--color-gold); }
   .act[data-done] { color: var(--color-success); }
+  /* Trên màn hình cảm ứng không có hover: thao tác vẫn nhìn thấy, không ẩn sau một thẻ. */
+  @media (hover: none) {
+    .story__acts { opacity: 1; }
+  }
 
   /* ---------- Chế độ song ngữ: VI trái · EN phải ---------- */
   /* Khung .story--bi chỉ còn là lưới: nền/viền chuyển xuống từng cột, nên hai cột là hai thẻ
@@ -971,12 +991,12 @@
        2. tiêu đề — cùng chừa chỗ cho số dòng tiêu đề LỚN NHẤT của hai cột, nên tiêu đề bên ngắn
           không bị ngắn hơn bên dài;
        3. tóm tắt — nằm ngay dưới tiêu đề ở cả hai bên;
-       4. hàng nút  — luôn dồn xuống đáy thẻ (margin-top: auto), thẳng hàng ở hai cột.
-     Nhãn xuống 2 dòng vẫn an toàn: khi đó hàng nút co lại một chút, không đẩy tiêu đề lệch. */
+       4. footer — luôn dồn xuống đáy thẻ (margin-top: auto), thẳng hàng ở hai cột.
+     Nhãn xuống 2 dòng vẫn an toàn: khi đó footer co lại một chút, không đẩy tiêu đề lệch. */
   .story--bi .story__meta { min-height: calc(2 * var(--text-xs) * 1.55); align-content: flex-start; }
   /* Tiêu đề ngắn được kéo cao bằng tiêu đề dài bên kia -> tóm tắt hai bên cùng một đường kẻ */
   .story--bi > .story__col .story__headline { min-height: calc(var(--bi-head-lines, 1) * 1em * 1.4); }
-  .story--bi > .story__col .story__acts { margin-top: auto; }
+  .story--bi > .story__col .story__footer { margin-top: auto; }
   .story--bi > .story__col--en .story__headline { color: var(--color-text-primary); }
   .story--bi > .story__col--en .story__summary { color: var(--color-text-muted); }
 
@@ -2429,8 +2449,32 @@ function gioTin(it) {
   return m ? { gio: m[2], ngay: m[1] } : { gio: it.time || "", ngay: "" };
 }
 
-/* Cấu trúc một tin (thứ tự đọc của báo kinh tế):
-   dòng nhãn (chuyên mục · nguồn · giờ · phiên) → tiêu đề → tóm tắt → hành động.
+/* Không hiển thị mô tả nguồn đã bị cắt hoặc quá dài như một tóm tắt hoàn chỉnh.
+   Dữ liệu mới được chuẩn hóa ở main/archive/translate_en; lớp này chỉ bảo vệ các bản ghi cũ. */
+const TOI_DA_TOM_TAT_EN_GIAO_DIEN = 240;
+const NGUON_UAE_GIAO_DIEN = ["wam", "gulf news", "khaleej times", "emirates247", "google news rss (uae)"];
+function isUaeStory(it) {
+  const market = String(it.market || it.country || "").trim().toLowerCase();
+  const source = String(it.source || "").trim().toLowerCase();
+  return market === "uae" || NGUON_UAE_GIAO_DIEN.indexOf(source) !== -1;
+}
+function summaryEnForDisplay(value, it) {
+  const text = String(value == null ? "" : value).trim().replace(/\s+/g, " ");
+  if (!text || it.summary_en_ai === false || it.summary_en_source === "publisher") return "";
+  const laUae = isUaeStory(it);
+  const daTaiAi = it.summary_en_ai === true;
+  // Mô tả gốc của UAE (kể cả câu vẫn đủ dấu) không được hiển thị như tóm tắt AI.
+  // Các bản ghi cũ ngoài UAE chưa có nhãn vẫn giữ tương thích; bản AI mới luôn kiểm tra câu.
+  if (laUae && !daTaiAi) return "";
+  if (!laUae && !daTaiAi) return text;
+  if (text.length > TOI_DA_TOM_TAT_EN_GIAO_DIEN || /(?:\.\.\.|…)/.test(text)) return "";
+  if (/[.!?][\"'”’)\]]*$/.test(text)) return text;
+  const sach = text.replace(/[ ,;:-]+$/, "");
+  return sach ? sach + "." : "";
+}
+
+/* Cấu trúc một tin kiểu panel GitHub:
+   nhãn (chuyên mục · nguồn) → tiêu đề → tóm tắt → footer (giờ · phiên · hành động).
    lang: "vi" | "en" — chế độ song ngữ truyền vào để dựng hai cột độc lập. */
 function itemHtml(it, hl, opts) {
   const terms = hl ? hl.terms : [], acc = hl ? hl.accents : false;
@@ -2446,22 +2490,25 @@ function itemHtml(it, hl, opts) {
   const src = it.source ? highlight(it.source, terms, acc) : "";
   const sep = '<span class="story__sep" aria-hidden="true">·</span>';
 
-  // Dòng nhãn trên cùng: chuyên mục (đậm, có màu) → nguồn → giờ → phiên
+  // Nhãn trên cùng chỉ giữ chuyên mục/nguồn; giờ và phiên chuyển xuống footer.
   const meta = [];
   if (cat) meta.push('<span class="story__cat" data-cat="' + esc(it.category) + '">' + cat + "</span>");
   if (src) meta.push('<span class="story__src">' + src + "</span>");
-  if (g.gio) meta.push('<span class="story__time num">' + esc(g.gio) + "</span>");
-  if (it.ed === "sang" || it.ed === "chieu") {
-    meta.push('<span class="story__ed story__ed--' + esc(it.ed) + '">' + ED_TEN[lang][it.ed] + "</span>");
-  }
-  // Bản tiếng Anh: thiếu bản dịch thì báo rõ, KHÔNG hiển thị câu tiếng Việt thay thế.
-  const thieuTomTatEn = en && !(it.summary_en && String(it.summary_en).trim());
+  // Bản tiếng Anh: thiếu/không hợp lệ thì báo rõ, KHÔNG hiển thị câu tiếng Việt thay thế.
+  const tomTatEn = en ? summaryEnForDisplay(it.summary_en, it) : "";
+  const thieuTomTatEn = en && !tomTatEn;
   const pending = en && ((!it.title_en && RE_VN.test(it.title)) ||
                          (thieuTomTatEn && RE_VN.test(it.summary || "")));
   if (pending) meta.push('<span class="story__flag">' + esc(t("untranslated")) + "</span>");
 
+  const footer = [];
+  if (g.gio) footer.push('<span class="story__time num">' + esc(g.gio) + "</span>");
+  if (it.ed === "sang" || it.ed === "chieu") {
+    footer.push('<span class="story__ed story__ed--' + esc(it.ed) + '">' + ED_TEN[lang][it.ed] + "</span>");
+  }
+
   const summary = en
-    ? (thieuTomTatEn ? "" : highlight(it.summary_en, terms, acc))
+    ? (thieuTomTatEn ? "" : highlight(tomTatEn, terms, acc))
     : highlight(it.summary, terms, acc);
   const acts = url
     ? '<div class="story__acts">' +
@@ -2474,12 +2521,19 @@ function itemHtml(it, hl, opts) {
       "</div>"
     : "";
 
+  const footerHtml = (footer.length || url)
+    ? '<div class="story__footer">' +
+        (footer.length ? '<div class="story__details">' + footer.join(sep) + "</div>" : "") +
+        acts +
+      "</div>"
+    : "";
+
   return '<article class="story' + (opts && opts.lead ? " story--lead" : "") + '">' +
     '<div class="story__meta">' + meta.join(sep) + "</div>" +
     '<h3 class="story__headline">' + titleHtml + "</h3>" +
     (summary ? '<p class="story__summary">' + summary + "</p>" : "") +
     (thieuTomTatEn ? '<p class="story__summary story__summary--pending">' + esc(t("summary_no_en")) + "</p>" : "") +
-    acts +
+    footerHtml +
   "</article>";
 }
 

@@ -8,7 +8,8 @@ Nhờ vậy:
 
   * Bản tiếng Việt và bản tiếng Anh luôn khớp nhau (cùng một kho dữ liệu).
   * PDF tiếng Anh có nội dung tiếng Anh thật (`title_en` / `summary_en` do
-    `translate_en.py` tạo ra), không còn phải "dịch" từ bản tiếng Việt của PDF.
+    `translate_en.py` hoặc luồng UAE tạo ra), không còn phải "dịch" từ bản tiếng Việt của PDF.
+    Với UAE, chỉ `summary_en` có nhãn AI mới được in; mô tả nguồn không được fallback.
   * Không cần đọc lại 5 file CSV rời rạc; dữ liệu thiếu/ lỗi ở một nguồn
     không làm sập việc xuất PDF.
 
@@ -406,12 +407,23 @@ def _chon_noi_dung(it, ngon_ngu):
         tieu_de = tieu_de_goc          # tiêu đề gốc vốn đã là tiếng Anh (quoc-te, mediastack, Fed, ECB)
     else:
         return None                    # chưa có bản dịch -> không đưa vào báo cáo tiếng Anh
+    tom_tat = ""
     if tom_tat_en and not tom_tat_yeu(tom_tat_en):
-        tom_tat = tom_tat_en
-    elif tom_tat_vi and not co_tieng_viet(tom_tat_vi) and not tom_tat_yeu(tom_tat_vi):
-        tom_tat = tom_tat_vi           # tóm tắt gốc đã là tiếng Anh
-    else:
-        tom_tat = ""
+        # Không bao giờ fallback về `summary` tiếng Anh: đó có thể chính là mô tả
+        # nguồn bị cắt.  Với UAE, chỉ in summary_en đã được Gemini xác nhận; các
+        # bản ghi cũ không có nhãn AI sẽ chờ luồng dịch sinh bản mới.
+        from archive import chuan_hoa_tom_tat_en, la_tin_uae
+
+        la_uae = la_tin_uae(it)
+        da_tao_ai = it.get("summary_en_ai") is True
+        nguon_hop_le = (it.get("summary_en_source") != "publisher"
+                        and it.get("summary_en_ai") is not False)
+        if nguon_hop_le and (not la_uae or da_tao_ai):
+            if da_tao_ai or la_uae:
+                tom_tat = chuan_hoa_tom_tat_en(tom_tat_en)
+            else:
+                # Tương thích với các bản dịch cũ ngoài UAE chưa có metadata nhãn.
+                tom_tat = tom_tat_en
     return {"title": tieu_de, "summary": tom_tat, "source": nguon}
 
 

@@ -434,7 +434,7 @@ test("pdfCard() nêu rõ ngày, 3 phiên bản và trạng thái chưa có", () 
 });
 
 /* ================= 5. Thẻ tin: thứ tự phân cấp ================= */
-test("itemHtml() phân cấp: dòng nhãn → tiêu đề → tóm tắt → hành động", () => {
+test("itemHtml() phân cấp: nhãn → tiêu đề → tóm tắt → footer", () => {
   sb.state.lang = "vi";
   const out = sb.itemHtml({
     time: "07/12/2026 08:15", source: "CafeF", category: "Chứng khoán",
@@ -442,15 +442,70 @@ test("itemHtml() phân cấp: dòng nhãn → tiêu đề → tóm tắt → hà
     link: "https://example.com/a", ed: "sang",
   });
   const iHead = out.indexOf("story__headline"), iMeta = out.indexOf("story__meta"),
-        iSum = out.indexOf("story__summary");
+        iSum = out.indexOf("story__summary"), iFooter = out.indexOf("story__footer");
   const iActs = out.indexOf("story__acts");
-  assert.ok(iMeta > -1 && iHead > iMeta && iSum > iHead && iActs > iSum,
-    "thứ tự phải là nhãn → tiêu đề → tóm tắt → hành động");
+  assert.ok(iMeta > -1 && iHead > iMeta && iSum > iHead && iFooter > iSum && iActs > iFooter,
+    "thứ tự phải là nhãn → tiêu đề → tóm tắt → footer");
   assert.ok(/<h3 class="story__headline">/.test(out), "tiêu đề phải là h3");
-  assert.ok(/story__time num">08:15</.test(out), "thiếu giờ đăng");
-  assert.ok(/story__ed story__ed--sang">Buổi sáng</.test(out), "thiếu nhãn phiên");
+  assert.ok(/story__footer[\s\S]*story__time num">08:15</.test(out), "giờ đăng phải nằm trong footer");
+  assert.ok(/story__footer[\s\S]*story__ed story__ed--sang">Buổi sáng</.test(out), "nhãn phiên phải nằm trong footer");
+  assert.ok(!/story__time/.test(out.split("story__headline")[0]), "không được lặp giờ trong nhãn trên");
   assert.ok(/target="_blank" rel="noopener noreferrer"/.test(out), "liên kết gốc thiếu rel an toàn");
   assert.ok(!/S<\/span>|>C<\/span>/.test(out), "không hiển thị mã phiên S/C");
+});
+
+test("panel thẻ tin dùng chung cho UAE và Việt Nam", () => {
+  const s = dungSandbox();
+  s.state.lang = "vi";
+  const samples = [
+    { market: "UAE", source: "WAM", category: "Economy", title: "Tin UAE", summary: "Tóm tắt UAE.", time: "22/12/2026 05:15", ed: "sang", link: "https://example.com/uae" },
+    { market: "VN", source: "CafeF", category: "Kinh tế Vĩ mô", title: "Tin Việt Nam", summary: "Tóm tắt Việt Nam.", time: "22/12/2026 07:10", ed: "sang", link: "https://example.com/vn" },
+  ];
+  samples.forEach((item) => {
+    const out = s.itemHtml(item);
+    assert.ok(/class="story"/.test(out), "thiếu khung panel cho " + item.market);
+    assert.ok(/story__meta[\s\S]*story__src/.test(out), "thiếu nguồn ở nhãn trên");
+    assert.ok(/story__footer[\s\S]*story__details/.test(out), "thiếu footer metadata cho " + item.market);
+    assert.ok(/story__footer[\s\S]*story__time/.test(out) && /story__footer[\s\S]*story__acts/.test(out),
+      "footer phải có giờ và hành động cho " + item.market);
+    assert.ok(out.indexOf("story__summary") < out.indexOf("story__footer"), "footer phải nằm sau tóm tắt");
+  });
+  assert.ok(/\.story__footer\s*\{[^}]*border-top:\s*1px solid var\(--color-border-subtle\)/.test(css),
+    "footer cần đường kẻ mảnh kiểu panel");
+  assert.ok(/@media \(hover: none\)[\s\S]*\.story__acts\s*\{\s*opacity:\s*1/.test(css),
+    "thao tác phải nhìn thấy trên màn hình cảm ứng");
+});
+
+test("tóm tắt EN UAE chỉ hiển thị bản AI đã hoàn chỉnh", () => {
+  const s = dungSandbox();
+  const oil = {
+    title: "2026 oil supply shock", title_en: "2026 oil supply shock",
+    summary: "Tóm tắt tiếng Việt.", summary_en: "How the world averted a record oil price spike amid the war-driven 2026 supply crunch",
+    market: "UAE", source: "Gulf News", link: "https://example.com/oil",
+  };
+  const wam = {
+    title: "Canadian Finance Minister discusses cooperation", title_en: "Canadian Finance Minister discusses cooperation",
+    summary: "Tóm tắt tiếng Việt.", summary_en: "A complete sentence. The…",
+    market: "UAE", source: "WAM", link: "https://example.com/wam",
+  };
+  const oilHtml = s.itemHtml(oil, null, { lang: "en" });
+  const wamHtml = s.itemHtml(wam, null, { lang: "en" });
+  assert.ok(!oilHtml.includes("2026 supply crunch"), "mô tả nguồn UAE dù đủ dấu cũng không được in thay bản AI");
+  assert.ok(/English summary for this story is not ready yet/.test(oilHtml), "bản nguồn phải chuyển sang trạng thái chưa sẵn sàng");
+  assert.ok(!wamHtml.includes("The…") && !wamHtml.includes("The..."), "không được hiển thị đoạn cụt The…");
+  const asciiWamHtml = s.itemHtml({ ...wam, summary_en: "A complete sentence. The..." }, null, { lang: "en" });
+  assert.ok(!asciiWamHtml.includes("The..."), "dấu ba chấm ASCII cũng phải bị chặn");
+
+  const fixed = {
+    ...wam, summary_en_ai: true, summary_en_source: "gemini",
+    summary_en: "François-Philippe Champagne discussed economic and educational cooperation with students at Canadian University Dubai.",
+  };
+  const fixedHtml = s.itemHtml(fixed, null, { lang: "en" });
+  assert.ok(fixedHtml.includes(fixed.summary_en), "bản tóm tắt AI ngắn đã hoàn chỉnh phải hiển thị nguyên văn");
+  assert.ok(fixed.summary_en.length <= 240 && fixed.summary_en.endsWith("."), "tóm tắt phải ngắn và đủ dấu");
+  const aiThieuDau = { ...fixed, summary_en: fixed.summary_en.slice(0, -1) };
+  assert.ok(s.itemHtml(aiThieuDau, null, { lang: "en" }).includes(fixed.summary_en),
+    "bản AI thiếu dấu cuối có thể được hoàn thiện mà không dùng mô tả nguồn");
 });
 
 test("itemHtml() chống XSS và chặn link lạ", () => {
@@ -1526,9 +1581,9 @@ test("chế độ song ngữ: hai cột neo tiêu đề vào cùng một đườ
   // Tiêu đề ngắn được kéo cao bằng tiêu đề dài -> tóm tắt thẳng hàng
   assert.ok(/\.story__headline\s*\{[^}]*min-height:\s*calc\(var\(--bi-head-lines, 1\)/.test(css),
     "tiêu đề phải cao bằng tiêu đề dài nhất của cặp");
-  // Hàng nút luôn ở đáy thẻ -> hai cột không lệch nhau ở cuối
-  assert.ok(/\.story__col \.story__acts\s*\{\s*margin-top:\s*auto/.test(css),
-    "hàng nút phải dồn xuống đáy thẻ");
+  // Footer luôn ở đáy thẻ -> hai cột không lệch nhau ở cuối
+  assert.ok(/\.story__col \.story__footer\s*\{\s*margin-top:\s*auto/.test(css),
+    "footer phải dồn xuống đáy thẻ");
 });
 
 test("không in lặp dòng nhóm chuyên mục trong nội dung", () => {

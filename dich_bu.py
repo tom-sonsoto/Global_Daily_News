@@ -26,7 +26,7 @@ def _so_nguyen(ten, mac_dinh, nho_nhat, lon_nhat):
     return max(nho_nhat, min(lon_nhat, v))
 
 
-def chay(goi_gemini, toi_da, gioi_han_giay, thu_muc=None):
+def chay(goi_gemini, toi_da, gioi_han_giay, thu_muc=None, goi_gemini_en=None):
     """Sửa các tóm tắt tiếng Việt bị lỗi (nếu có) rồi dịch bù tiếng Anh. Trả về (thống kê, mã thoát).
     Mã thoát 1 khi còn tin cần dịch mà không dịch được tin nào (API hỏng/hết hạn mức) để GitHub báo đỏ thay vì im lặng."""
     from translate_en import dich_kho_luu_tru
@@ -36,7 +36,8 @@ def chay(goi_gemini, toi_da, gioi_han_giay, thu_muc=None):
     chua_tom_tat_kho(goi_gemini, so_ngay=60, toi_da=400, gioi_han_giay=max(60, min(600, gioi_han_giay // 3)), thu_muc=thu_muc)
 
     st = dich_kho_luu_tru(
-        goi_gemini, toi_da=toi_da, gioi_han_giay=gioi_han_giay, thu_muc=thu_muc, toi_da_loi_lien_tiep=3
+        goi_gemini_en if goi_gemini_en is not None else goi_gemini,
+        toi_da=toi_da, gioi_han_giay=gioi_han_giay, thu_muc=thu_muc, toi_da_loi_lien_tiep=3
     )
     print(
         f"\nKẾT QUẢ DỊCH BÙ: vừa dịch {st['da_dich']} tin, còn {st['con_lai']} tin chưa dịch"
@@ -49,7 +50,10 @@ def chay(goi_gemini, toi_da, gioi_han_giay, thu_muc=None):
 
 
 if __name__ == "__main__":
-    from main import goi_gemini     # dùng đúng hàm gọi Gemini (có thử lại) của quy trình chính
+    from main import goi_gemini, goi_gemini_en  # wrapper có thử lại của quy trình chính
 
-    _, ma = chay(goi_gemini, _so_nguyen("TOI_DA", 800, 1, 5000), _so_nguyen("GIOI_HAN_GIAY", 1800, 60, 3000))
+    _, ma = chay(
+        goi_gemini, _so_nguyen("TOI_DA", 800, 1, 5000), _so_nguyen("GIOI_HAN_GIAY", 1800, 60, 3000),
+        goi_gemini_en=goi_gemini_en,
+    )
     sys.exit(ma)

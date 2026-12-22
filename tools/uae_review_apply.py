@@ -430,7 +430,7 @@ def apply_reviewed(
         section.setdefault("items", [])
         for fresh in items:
             row = rows_by_index[fresh["review_index"]]
-            new_item = copy.deepcopy(fresh)
+            new_item = archive.chuan_hoa_tin_uae_khi_ghi(copy.deepcopy(fresh))
             new_item["ed"] = ed
             new_item["backfilled_at"] = backfilled_at
             # schema_migration adds only missing standard fields; it cannot
