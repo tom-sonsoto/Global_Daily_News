@@ -303,5 +303,48 @@
   "tests": {
     "targeted": "28 passed",
     "full": "313 passed"
+  },
+  "final_pr_preservation_and_ci_repair": {
+    "baseline": "origin/main 69a8eb177386c60c27bcb485279cc8c7f798e383",
+    "dec_21": {
+      "status": "restored exactly from main after final PR diff review",
+      "unreviewed_additions_removed": 11,
+      "data_matches_main": true,
+      "pdfs_match_main": true,
+      "index_entry_matches_main": true
+    },
+    "dec_22": {
+      "data_and_pdfs_match_main": true,
+      "index_entry_matches_main": true
+    },
+    "dec_20": {
+      "old_items_changed": 0,
+      "approved_additions": 10
+    },
+    "ci_quality_repair": {
+      "failed_ci_run_id": 50969697774,
+      "failed_ci_job_id": 157351802368,
+      "missing_english_summaries_repaired": 6,
+      "story_ids": [
+        "wam:c3kz7go",
+        "wam:17k5nv0",
+        "wam:17kc39u",
+        "wam:17ke8ia",
+        "wam:3d0njx1n",
+        "wam:c3twpm8"
+      ],
+      "reviewed_records_with_complete_english_metadata": 189,
+      "pdf_regeneration_run_id": 50970272910,
+      "pdf_regeneration_job_id": 157353707119,
+      "pdf_files_regenerated": 12,
+      "pdf_engine": "WeasyPrint 70.0"
+    },
+    "local_validation": {
+      "pytest": "313 passed",
+      "frontend": "97 passed",
+      "data_quality_errors": 0,
+      "index_days": 22,
+      "declared_pdfs_missing": 0
+    }
   }
 }
