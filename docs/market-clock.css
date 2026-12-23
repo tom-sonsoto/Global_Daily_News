@@ -1,0 +1,191 @@
+/* Daily News — Market Clock
+ * Component styles: vanilla CSS, dùng font/spacing/radius của design tokens.
+ * Màu Light/Dark nằm trong design-tokens.css; data-theme do theme.js đặt.
+ */
+
+/* Tách vùng thị trường được render lại khỏi clock để không mất timer khi đổi dữ liệu. */
+.marketbar__inner {
+  overflow: visible;
+}
+.marketbar__markets {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.marketbar__markets::-webkit-scrollbar { display: none; }
+
+.market-clock {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 44px;
+  margin-left: auto;
+  padding: var(--space-1) var(--space-3);
+  color: var(--mc-navy);
+  background: var(--mc-bg);
+  border: 1px solid var(--mc-border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+}
+.market-clock[hidden] { display: none; }
+.market-clock:focus-within {
+  outline: 2px solid var(--mc-brand);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--mc-focus);
+}
+
+.market-clock__primary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 2px var(--space-2);
+  background: var(--mc-card);
+  border-radius: var(--radius-sm);
+}
+.market-clock__flag {
+  display: block;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 10px;
+  object-fit: cover;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--mc-border);
+}
+.market-clock__market { min-width: 0; }
+.market-clock__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 12px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+.market-clock__label {
+  overflow: hidden;
+  color: var(--mc-brand);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-wide);
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+.market-clock__offset {
+  color: var(--mc-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.market-clock__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--mc-live);
+  font-size: 9px;
+  font-weight: var(--weight-semi);
+  letter-spacing: var(--tracking-wide);
+  line-height: 12px;
+  white-space: nowrap;
+}
+.market-clock__pulse {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  background: var(--mc-pulse);
+  border-radius: 50%;
+  animation: market-clock-pulse 2s var(--ease-in-out) infinite;
+}
+
+.market-clock__time,
+.market-clock__utc-time {
+  display: block;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.market-clock__time {
+  color: var(--mc-navy);
+  font-size: 18px;
+  font-weight: var(--weight-semi);
+  letter-spacing: var(--tracking-tight);
+  line-height: 20px;
+}
+.market-clock__date,
+.market-clock__utc-date {
+  color: var(--mc-secondary);
+  font-size: 9px;
+  line-height: 11px;
+  white-space: nowrap;
+}
+
+/* UTC luôn cùng hàng trên desktop, nhỏ hơn và tách bằng đường kẻ mảnh. */
+.market-clock__utc {
+  min-width: 104px;
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--mc-border);
+  color: var(--mc-secondary);
+}
+.market-clock__utc-label {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-wide);
+  line-height: 12px;
+  white-space: nowrap;
+}
+.market-clock__utc-time {
+  color: var(--mc-secondary);
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  line-height: 16px;
+}
+.market-clock__utc-date { line-height: 11px; }
+
+@keyframes market-clock-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--mc-pulse-ring); }
+  50% { opacity: 0.65; box-shadow: 0 0 0 3px transparent; }
+}
+
+/* Mobile: nhóm thị trường giữ một hàng cuộn; clock xuống hàng và giữ đủ giờ/ngày. */
+@media (max-width: 767px) {
+  .marketbar__inner {
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-4);
+  }
+  .marketbar__markets { flex: 1 1 100%; }
+  .market-clock {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin: var(--space-2) 0 0;
+    padding: var(--space-1) var(--space-3);
+  }
+  .market-clock__primary { flex: 1 1 auto; }
+  .market-clock__utc { min-width: 96px; }
+  .market-clock__date,
+  .market-clock__utc-date { white-space: normal; }
+}
+
+@media (max-width: 430px) {
+  .market-clock { gap: var(--space-2); padding: 3px var(--space-2); }
+  .market-clock__primary { gap: var(--space-1); padding: 2px; }
+  .market-clock__flag { width: 16px; height: 8px; }
+  .market-clock__meta { gap: 4px; }
+  .market-clock__label,
+  .market-clock__offset { font-size: 9px; }
+  .market-clock__live { font-size: 9px; }
+  .market-clock__time { font-size: 17px; line-height: 19px; }
+  .market-clock__date,
+  .market-clock__utc-date { font-size: 9px; line-height: 11px; }
+  .market-clock__utc { min-width: 88px; padding-left: var(--space-2); }
+  .market-clock__utc-label { font-size: 9px; }
+  .market-clock__utc-time { font-size: 12px; line-height: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .market-clock__pulse { animation: none; }
+}
