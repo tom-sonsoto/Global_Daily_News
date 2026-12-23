@@ -90,7 +90,7 @@ def _ap_dung(lo, ket_qua):
 
 
 def chua_tom_tat_kho(goi_gemini, so_ngay=14, toi_da=150, kich_thuoc_lo=15, gioi_han_giay=240,
-                     thu_muc=None, toi_da_loi_lien_tiep=2):
+                     thu_muc=None, toi_da_loi_lien_tiep=2, ngay_chi_dinh=None):
     """Tóm tắt lại các tin bị lỗi trong kho. goi_gemini(prompt) -> dict | None. Trả về dict thống kê."""
     thong_ke = {"da_sua": 0, "con_lai": 0, "lo_loi": 0}
     bat_dau = time.time()
@@ -99,7 +99,11 @@ def chua_tom_tat_kho(goi_gemini, so_ngay=14, toi_da=150, kich_thuoc_lo=15, gioi_
         if not os.path.isdir(thu_muc):
             return thong_ke
         cac_ngay = sorted((f[:-5] for f in os.listdir(thu_muc) if f.endswith(".json") and RE_NGAY.match(f[:-5])),
-                          reverse=True)[:so_ngay]
+                          reverse=True)
+        if ngay_chi_dinh is not None:
+            cho_phep = set(ngay_chi_dinh)
+            cac_ngay = [d for d in cac_ngay if d in cho_phep]
+        cac_ngay = cac_ngay[:so_ngay]
         goi_theo_ngay, cho = {}, []             # cho: [(ngay, it)]
         for ngay in cac_ngay:
             goi = _doc_json(os.path.join(thu_muc, f"{ngay}.json"), None)

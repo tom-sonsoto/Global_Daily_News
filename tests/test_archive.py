@@ -89,6 +89,18 @@ def test_gop_khong_mat_tin_cu(kho_tam):
     assert set(goi["editions"]) == {"sang", "chieu"}
 
 
+def test_chay_lai_sang_khong_lui_moc_chieu(kho_tam):
+    archive.luu_ban_tin(_df(_tin("Tin A")), None, None, None, None,
+                        gio_hien_thi="07:31 ngày 07/12/2026", ngay="2026-12-07", phien="sang")
+    archive.luu_ban_tin(_df(_tin("Tin B", link="https://vidu.vn/2")), None, None, None, None,
+                        gio_hien_thi="16:31 ngày 07/12/2026", ngay="2026-12-07", phien="chieu")
+    archive.luu_ban_tin(_df(_tin("Tin C", link="https://vidu.vn/3")), None, None, None, None,
+                        gio_hien_thi="09:31 ngày 07/12/2026", ngay="2026-12-07", phien="sang")
+    goi = json.load(open(kho_tam / "data" / "2026-12-07.json", encoding="utf-8"))
+    assert goi["generated_at"] == "16:31 ngày 07/12/2026"
+    assert goi["editions"]["chieu"]["generated_at"] == "16:31 ngày 07/12/2026"
+
+
 def test_trung_link_khong_nhan_doi(kho_tam):
     for lan in ("sang", "chieu"):
         archive.luu_ban_tin(_df(_tin("Tin A")), None, None, None, None,
@@ -103,6 +115,23 @@ def test_lan_chay_rong_khong_doi_kho(kho_tam):
     truoc = open(os.path.join(str(kho_tam), "data", "2026-12-07.json"), encoding="utf-8").read()
     assert archive.luu_ban_tin(None, None, None, None, None, ngay="2026-12-07") is None
     assert open(os.path.join(str(kho_tam), "data", "2026-12-07.json"), encoding="utf-8").read() == truoc
+
+
+def test_backfill_idempotent_giu_kho_va_tra_duong_dan(kho_tam):
+    duong_dan = archive.luu_ban_tin(
+        _df(_tin("Tin A")), None, None, None, None,
+        gio_hien_thi="17:00 ngày 07/12/2026", ngay="2026-12-07", phien="chieu",
+        cap_nhat_gio=False, backfilled_at="2026-12-21T12:00:00+00:00",
+    )
+    assert duong_dan
+    truoc = open(duong_dan, encoding="utf-8").read()
+    lap_lai = archive.luu_ban_tin(
+        _df(_tin("Tin A")), None, None, None, None,
+        gio_hien_thi="17:00 ngày 07/12/2026", ngay="2026-12-07", phien="chieu",
+        cap_nhat_gio=False, backfilled_at="2026-12-21T12:00:00+00:00",
+    )
+    assert lap_lai == duong_dan
+    assert open(duong_dan, encoding="utf-8").read() == truoc
 
 
 def test_tom_tat_loi_api_khong_len_web(kho_tam):

@@ -13,9 +13,12 @@ bilingual) and a website to browse the full archive.
 * **Audience:** investors and analysts. The pipeline focuses on finance, economy and investment news and
   filters out entertainment and other non-essential stories.
 * **Market priority:** UAE first, Vietnam second, international third.
-* **Schedule:** twice a day, Vietnam time, triggered **only by cron-job.org** at **08:00** and **17:00**
-  (it calls the GitHub API `workflow_dispatch`). There is **no `schedule:` block in the repo**, so runs can
-  never double up.
+* **Schedule:** twice a day, Vietnam time. cron-job.org can call `workflow_dispatch` at **08:00** and **17:00**;
+  the repo also has a GitHub `schedule:` fallback at **07:50** and **16:20**. The preflight job skips an edition
+  already present in the archive. *Run workflow* accepts `date` (`YYYY-MM-DD`) and `edition` (`auto`, `sang`,
+  `chieu`); choosing them explicitly reruns that exact edition, while `auto` selects the latest due slot.
+  Historical reruns use the 08:00/17:00 content cutoff and do not overwrite the other edition; future targets
+  are rejected rather than published with a fabricated date.
 * **Flow:** fetch news → de-duplicate and filter → AI summary → store → export 3 PDFs → update the website.
   Email and Google Drive are optional.
 * **Website default language is English** (readers can switch to Vietnamese; the choice is remembered).
@@ -253,8 +256,10 @@ python -m http.server 8080 --directory docs
 python -m tools.kiem_tra_nguon --mo-link
 ```
 
-Notes: `PHIEN=sang|chieu` forces the session for test runs; email is sent only when `ENABLE_EMAIL=true`
-(off by default — tests never send real mail).
+Notes: `NGAY_XUAT_BAN=YYYY-MM-DD` and `PHIEN=sang|chieu` pin the date/edition for a run or test;
+`python main.py --build --date YYYY-MM-DD --edition sang|chieu` and the matching `--publish` command use the
+same target. If `--edition` is omitted, the selector chooses the latest due edition. Email is sent only when
+the Actions variable `ENABLE_EMAIL=true` (off by default — tests never send real mail).
 
 ---
 
@@ -299,8 +304,9 @@ Reads all `docs/data/*.json` and reports **errors** (block merge) and **warnings
   it does not prove the live API returns exactly that (use `tools/kiem_tra_nguon.py` for that).
 * `tests/test_signal_filter.py`, `tests/test_schema_migration.py`, `tests/test_source_registry.py` — filter,
   additive schema, source registry.
-* `tests/test_workflows.py` — workflow structure (tests before fetching, `workflow_dispatch` only, no `schedule`). It reads
-  `.github/workflows/daily_news.yml`, so that file and the test must be updated together.
+* `tests/test_workflows.py` — workflow structure (tests before fetching, `workflow_dispatch` plus the two-slot
+  `schedule` fallback and target selection). It reads `.github/workflows/daily_news.yml`, so that file and the
+  test must be updated together.
 * `tests/frontend_test.js` — UI: three-language download block, `pdfCho()`, labels per language, default
   English, market switching (view filter, counts, links, background layers), `ed_counts`, S/C ↔ M/A labels, tokens.
 * `tests/test_markets.py` — validates `docs/config/markets.json`: unique ids, real sections, flag SVGs, safe background settings, image weight once uploaded.
@@ -398,7 +404,7 @@ marked `review` are never dropped by this tier. UAE sources apply their own `kee
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `daily_news.yml` | `workflow_dispatch` only (Run workflow button / **cron-job.org** at 08:00 and 17:00 Vietnam time) | Install → **run tests** → `--build` → `--publish` (3 PDFs, archive, email if on) → commit `docs/` → deploy Pages. |
+| `daily_news.yml` | `workflow_dispatch` + `schedule` fallback (07:50/16:20 Vietnam time); cron-job.org can dispatch at 08:00/17:00 | Preflight selects date/edition and skips duplicates → install → **run tests** → `--build` → `--publish` (3 PDFs, archive, email if on) → commit the same target → deploy Pages. |
 | `dich_bu_tieng_anh.yml` | Manual | Back-fill translations for many old stories → commit `docs/data` → deploy Pages |
 | `xuat_bu_pdf.yml` | Manual | Back-fill English / bilingual PDFs for a date range |
 | `ci.yml` | Every pull request + push to `main` | UI tests + Python tests + archive audit + "lean archive" check. **No** AI calls, no secrets. |
@@ -414,7 +420,9 @@ Create a job with **POST** to
 `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`; schedule hours **8** and **17**, minute
 **0**, in Vietnam time. The token is a fine-grained personal access token limited to this repository with
 *Actions: Read and write*. HTTP **204** means GitHub accepted the request, not that the run succeeded.
-Never commit the token. cron-job.org is the **only** scheduler: if its job is paused, deleted or its token expires, **no news is published** — check its execution history (expect HTTP 204) if a day is missing. There is no in-repo backup schedule by design.
+Never commit the token. cron-job.org remains the primary trigger, but the in-repo `schedule:` is now a backup;
+if its job is paused, deleted or its token expires, check both cron-job.org (expect HTTP 204) and the Actions
+schedule runs when a day is missing. The preflight skips an edition already in the archive to avoid duplicate runs.
 
 Fault-tolerance rule: a failing news source, a failing Gemini call, a failing PDF language, Drive or email
 **is only logged** — PDFs already built and data already saved stay intact (only a failure to write the data
@@ -429,10 +437,11 @@ archive turns the job red, because every later step depends on it).
 | `GEMINI_API_KEY` | ✅ | AI summaries + English translation (key from Google AI Studio; free tier has rate limits) |
 | `MEDIA_STACK_API_KEY` | ⬜ | Mediastack source (skipped if missing) |
 | `NEWS_SOURCES_DISABLED` | ⬜ | Comma-separated `source_id` list to switch off at runtime |
-| `ENABLE_EMAIL` | ⬜ | `"true"` to send email (off by default) |
+| `ENABLE_EMAIL` (Actions variable) | ⬜ | `"true"` to send email (off by default) |
 | `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `RECIPIENT_EMAILS` | ⬜ | Send email (Bcc) with PDFs |
 | `GDRIVE_SERVICE_ACCOUNT_JSON`, `GDRIVE_FOLDER_ID` | ⬜ | Upload PDFs to Google Drive |
 | `PHIEN` | ⬜ | Force session `sang` / `chieu` for test runs |
+| `NGAY_XUAT_BAN` | ⬜ | Pin the archive date `YYYY-MM-DD`; normally set by the workflow preflight |
 
 No key or password is in the source code; sensitive values are read from the environment and never printed.
 The Gulf News and Khaleej Times endpoints need no API key. Note: content sent to Gemini on a free tier may be
@@ -445,8 +454,8 @@ used by Google to improve its products — send only public news, not client dat
 | Symptom | Common cause | Fix |
 |---|---|---|
 | Workflow: `Could not open requirements-dev.txt` | The file is missing from the repo | Copy `requirements-dev.txt` from the source package into the repo root |
-| Test fails in `test_workflows.py` about `schedule` or `workflow_dispatch` | `tests/test_workflows.py` and `.github/workflows/daily_news.yml` are out of sync | Use the matching pair: `daily_news.yml` with only `workflow_dispatch:` under `on:` (no `schedule:`) and the current `test_workflows.py` |
-| A day has no news | cron-job.org did not fire or GitHub rejected the call | Check cron-job.org execution history and the Actions tab; re-run with *Run workflow* |
+| Test fails in `test_workflows.py` about `schedule` or `workflow_dispatch` | `tests/test_workflows.py` and `.github/workflows/daily_news.yml` are out of sync | Update both together; the workflow must keep dispatch inputs and the two scheduled fallback slots |
+| A day has no news | cron-job.org did not fire, GitHub rejected the call, or the scheduled run is disabled | Check cron-job.org history and both scheduled/manual runs in Actions; rerun with *Run workflow* and explicitly select `date` + `edition` when needed |
 | `deploy-site` fails: `Get Pages site failed … Not Found` | GitHub Pages not enabled | *Settings → Pages → Source: GitHub Actions*, then re-run the failed job |
 | Test fails: `No such file … docs/data` in a brand-new repo | No archive yet | Use the current `tests/test_pdf_report.py` and `tools/kiem_tra_kho.py` (they skip / isolate correctly) |
 | UAE section empty or a source shows an error | Endpoint changed, blocked, or every story was filtered | Read the `[UAE]` log lines in *Step 1*; run `python -m tools.kiem_tra_nguon --mo-link`; see `docs/data/_loai/<date>.json` for why stories were dropped |
@@ -484,8 +493,11 @@ toàn bộ lịch sử bản tin.
 * **Đối tượng:** nhà đầu tư và chuyên gia phân tích. Hệ thống tập trung vào tin tài chính, kinh tế, đầu tư và
   lọc bớt tin giải trí, tin không cần thiết.
 * **Thứ tự ưu tiên thị trường:** UAE trước, Việt Nam sau, quốc tế thứ ba.
-* **Lịch chạy:** 2 lần mỗi ngày (giờ Việt Nam), **chỉ do cron-job.org kích hoạt** lúc **8h00** và **17h00**
-  (gọi API `workflow_dispatch` của GitHub). Repo **không có khối `schedule:`** nên không bao giờ chạy trùng.
+* **Lịch chạy:** 2 lần mỗi ngày (giờ Việt Nam). cron-job.org có thể gọi `workflow_dispatch` lúc **8h00** và
+  **17h00**; repo cũng có lịch `schedule:` dự phòng lúc **07:50** và **16:20**. Bước preflight bỏ qua phiên đã
+  có trong kho. *Run workflow* nhận `date` (`YYYY-MM-DD`) và `edition` (`auto`, `sang`, `chieu`); chọn rõ để chạy
+  lại đúng phiên, còn `auto` chọn slot đã đến lịch gần nhất. Chạy bù lịch sử dùng cutoff 08:00/17:00 và không
+  ghi đè phiên kia; target ở tương lai bị từ chối thay vì tạo ngày giả.
 * **Luồng:** lấy tin → khử trùng + lọc → tóm tắt AI → lưu kho → xuất 3 PDF → cập nhật trang web. Email và Google
   Drive là tùy chọn.
 * **Trang web mặc định tiếng Anh** (người đọc đổi sang tiếng Việt được, lựa chọn được nhớ). Mục UAE luôn đứng đầu.
@@ -718,8 +730,10 @@ python -m http.server 8080 --directory docs
 python -m tools.kiem_tra_nguon --mo-link
 ```
 
-Ghi chú: `PHIEN=sang|chieu` ép phiên khi chạy thử; `ENABLE_EMAIL=true` mới gửi email (mặc định tắt — kiểm thử
-không bao giờ gửi thư thật).
+Ghi chú: `NGAY_XUAT_BAN=YYYY-MM-DD` và `PHIEN=sang|chieu` chốt ngày/phiên khi chạy hoặc thử; có thể dùng
+`python main.py --build --date YYYY-MM-DD --edition sang|chieu` rồi lệnh `--publish` tương ứng. Nếu bỏ `--edition`,
+selector chọn phiên đã đến lịch gần nhất. Actions variable `ENABLE_EMAIL=true` mới gửi email (mặc định tắt —
+kiểm thử không bao giờ gửi thư thật).
 
 ---
 
@@ -764,8 +778,8 @@ ngày cũng chạy test Python **trước** khi lấy tin, nên một file hỏn
   chứng minh API thật trả đúng như vậy (dùng `tools/kiem_tra_nguon.py` để kiểm tra).
 * `tests/test_signal_filter.py`, `tests/test_schema_migration.py`, `tests/test_source_registry.py` — bộ lọc,
   schema cộng thêm, Source Registry.
-* `tests/test_workflows.py` — cấu trúc workflow (kiểm thử trước khi lấy tin, chỉ `workflow_dispatch`, không có `schedule`).
-  Test đọc `.github/workflows/daily_news.yml` nên hai file này phải được cập nhật cùng lúc.
+* `tests/test_daily_news_target.py`, `tests/test_workflows.py` — chọn đúng ngày/phiên sau nửa đêm, lịch dự phòng
+  và cấu trúc workflow. Test đọc `.github/workflows/daily_news.yml` nên hai file này phải được cập nhật cùng lúc.
 * `tests/frontend_test.js` — giao diện: khối tải 3 ngôn ngữ, `pdfCho()`, nhãn theo ngôn ngữ, mặc định tiếng Anh,
   chuyển thị trường (lọc tin, số đếm, liên kết, lớp nền), `ed_counts`, nhãn S/C ↔ M/A, token.
 * `tests/test_markets.py` — kiểm `docs/config/markets.json`: id duy nhất, chuyên mục có thật, cờ SVG, cấu hình nền an toàn, dung lượng ảnh khi đã upload.
@@ -860,7 +874,7 @@ bao giờ bị loại ở tầng này. Nguồn UAE áp dụng chính sách `keep
 
 | Workflow | Kích hoạt | Việc làm |
 |---|---|---|
-| `daily_news.yml` | Chỉ `workflow_dispatch` (nút Run workflow / **cron-job.org** lúc 8h00 & 17h00 giờ VN) | Cài đặt → **chạy kiểm thử** → `--build` → `--publish` (3 PDF, kho, email nếu bật) → commit `docs/` → deploy Pages. |
+| `daily_news.yml` | `workflow_dispatch` + lịch `schedule` dự phòng (07:50/16:20 giờ VN); cron-job.org có thể gọi lúc 8h00/17h00 | Preflight chốt ngày/phiên và bỏ qua bản trùng → cài đặt → **chạy kiểm thử** → `--build` → `--publish` (3 PDF, kho, email nếu bật) → commit đúng target → deploy Pages. |
 | `dich_bu_tieng_anh.yml` | Chạy tay | Dịch bù số lớn tin cũ → commit `docs/data` → deploy Pages |
 | `xuat_bu_pdf.yml` | Chạy tay | Xuất bù PDF tiếng Anh / song ngữ cho khoảng ngày |
 | `ci.yml` | Mọi pull request + push lên `main` | Test giao diện + test Python + soát kho + kiểm tra "kho gọn". **Không** gọi AI, không cần secret. |
@@ -876,7 +890,9 @@ Tạo job **POST** tới
 `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`; lịch giờ **8** và **17**, phút **0**,
 theo giờ Việt Nam. Token là fine-grained personal access token giới hạn cho đúng repo này với quyền *Actions:
 Read and write*. HTTP **204** nghĩa là GitHub đã nhận lệnh, không đảm bảo lần chạy thành công. Không bao giờ
-commit token. cron-job.org là trình lên lịch **duy nhất**: nếu job bị tạm dừng, bị xóa hoặc token hết hạn thì **không có bản tin nào được xuất bản** — hãy xem lịch sử thực thi của cron-job.org (kỳ vọng HTTP 204) khi thiếu một ngày. Repo cố ý không có lịch dự phòng.
+commit token. cron-job.org vẫn là trình kích hoạt chính, nhưng repo đã có lịch `schedule:` dự phòng; nếu job bị tạm
+dừng, bị xóa hoặc token hết hạn, hãy kiểm tra cả lịch sử cron-job.org (HTTP 204) và các run theo lịch/thủ công
+trong Actions khi thiếu một ngày. Preflight bỏ qua phiên đã có trong kho để tránh chạy trùng.
 
 Quy tắc chịu lỗi: một nguồn tin lỗi, một lần gọi Gemini lỗi, một ngôn ngữ PDF lỗi, Drive hay email lỗi **chỉ
 được ghi log** — PDF đã tạo và dữ liệu đã lưu vẫn nguyên vẹn (riêng lỗi ghi kho dữ liệu thì job báo đỏ, vì mọi
@@ -891,10 +907,11 @@ bước sau đều dựa trên kho).
 | `GEMINI_API_KEY` | ✅ | Tóm tắt AI + dịch tiếng Anh (khóa từ Google AI Studio; gói miễn phí có giới hạn lượt gọi) |
 | `MEDIA_STACK_API_KEY` | ⬜ | Nguồn Mediastack (thiếu thì bỏ qua nguồn này) |
 | `NEWS_SOURCES_DISABLED` | ⬜ | Danh sách `source_id` cách nhau bằng dấu phẩy để tắt nguồn lúc chạy |
-| `ENABLE_EMAIL` | ⬜ | `"true"` để bật gửi email (mặc định tắt) |
+| `ENABLE_EMAIL` (Actions variable) | ⬜ | `"true"` để bật gửi email (mặc định tắt) |
 | `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `RECIPIENT_EMAILS` | ⬜ | Gửi email (Bcc) kèm PDF |
 | `GDRIVE_SERVICE_ACCOUNT_JSON`, `GDRIVE_FOLDER_ID` | ⬜ | Upload PDF lên Google Drive |
 | `PHIEN` | ⬜ | Ép phiên `sang` / `chieu` khi chạy thử |
+| `NGAY_XUAT_BAN` | ⬜ | Chốt ngày kho `YYYY-MM-DD`; workflow preflight thường tự điền |
 
 Không có khóa/mật khẩu nào nằm trong mã nguồn; giá trị nhạy cảm đọc từ biến môi trường và không in ra log. Hai
 endpoint Gulf News và Khaleej Times không cần khóa API. Lưu ý: nội dung gửi tới Gemini ở gói miễn phí có thể
@@ -907,8 +924,8 @@ endpoint Gulf News và Khaleej Times không cần khóa API. Lưu ý: nội dung
 | Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
 | Workflow lỗi `Could not open requirements-dev.txt` | Repo thiếu file này | Chép `requirements-dev.txt` từ gói mã nguồn vào thư mục gốc repo |
-| Test lỗi trong `test_workflows.py` liên quan `schedule` hoặc `workflow_dispatch` | `tests/test_workflows.py` và `.github/workflows/daily_news.yml` không đồng bộ | Dùng đúng cặp file: `daily_news.yml` chỉ có `workflow_dispatch:` dưới `on:` (không có `schedule:`) và `test_workflows.py` hiện hành |
-| Một ngày không có bản tin | cron-job.org không gọi hoặc GitHub từ chối lệnh gọi | Xem lịch sử thực thi của cron-job.org và tab Actions; chạy lại bằng *Run workflow* |
+| Test lỗi trong `test_workflows.py` liên quan `schedule` hoặc `workflow_dispatch` | `tests/test_workflows.py` và `.github/workflows/daily_news.yml` không đồng bộ | Cập nhật cả hai cùng lúc; workflow phải giữ input ngày/phiên và hai slot lịch dự phòng |
+| Một ngày không có bản tin | cron-job.org không gọi, GitHub từ chối lệnh gọi, hoặc lịch trong repo bị tắt | Xem lịch sử cron-job.org và các run theo lịch/thủ công trong Actions; chạy lại bằng *Run workflow*, chọn rõ `date` + `edition` nếu cần |
 | `deploy-site` lỗi `Get Pages site failed … Not Found` | Chưa bật GitHub Pages | *Settings → Pages → Source: GitHub Actions*, rồi chạy lại job lỗi |
 | Test lỗi `No such file … docs/data` ở repo mới | Chưa có kho dữ liệu | Dùng bản `tests/test_pdf_report.py` và `tools/kiem_tra_kho.py` mới (đã tự bỏ qua / cô lập đúng) |
 | Mục UAE trống hoặc một nguồn báo lỗi | Endpoint đổi, bị chặn, hoặc mọi tin đều bị lọc | Xem các dòng `[UAE]` ở bước *Buoc 1*; chạy `python -m tools.kiem_tra_nguon --mo-link`; xem `docs/data/_loai/<ngày>.json` để biết vì sao tin bị bỏ |

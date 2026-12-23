@@ -153,13 +153,35 @@ def test_workflow_chay_pytest_phai_cai_dat_pytest():
 
 
 # ----------------------------------------------------------------------
-# daily_news.yml chỉ chạy bằng tay / cron-job.org (không có lịch trong repo)
+# daily_news.yml: dispatch cho chạy tay/cron-job.org + lịch dự phòng trong repo
 # ----------------------------------------------------------------------
-def test_daily_news_chi_chay_qua_workflow_dispatch_khong_co_schedule():
+def test_daily_news_co_lich_du_phong_va_chot_dung_ngay_phien():
     bp = _wf("daily_news.yml")
     on = bp.get("on", bp.get(True))          # PyYAML đọc khoá `on` thành True
     assert "workflow_dispatch" in on, "phải giữ workflow_dispatch cho cron-job.org và nút Run workflow"
-    assert "schedule" not in on, "đã chọn chỉ dùng cron-job.org: lịch trong repo sẽ gây chạy trùng"
+    assert "schedule" in on, "cần lịch dự phòng để chiều vẫn tự cập nhật khi cron-job.org lỗi"
+    assert len(on["schedule"]) == 2, "phải có slot sáng và slot chiều"
+    dispatch = on["workflow_dispatch"]
+    assert {"date", "edition"} <= set(dispatch.get("inputs") or {}), "run tay cần chọn ngày và phiên"
+
     build = bp["jobs"]["build-and-publish"]
     assert list(bp["jobs"].values())[0] is build, "test_workflows và các test khác đọc job đầu tiên là job build"
-    assert "needs" not in build and "if" not in build, "job build chạy vô điều kiện khi được kích hoạt"
+    assert build.get("needs") == "kiem-tra-phien", "build phải chờ bước chốt ngày/phiên"
+    assert "bo_qua" in build.get("if", ""), "lịch đã xuất bản phải được bỏ qua"
+    build_env = _buoc(build["steps"], "Buoc 1")["env"]
+    assert build_env["CHAY_BU"] == "${{ needs.kiem-tra-phien.outputs.chay_bu }}"
+    assert bp["jobs"]["kiem-tra-phien"]["outputs"]["chay_bu"] == "${{ steps.kt.outputs.chay_bu }}"
+    preflight = bp["jobs"]["kiem-tra-phien"]
+    assert "tools/chon_ban_tin.py" in " ".join((s.get("run") or "") for s in preflight["steps"])
+
+    # Không dùng giờ máy để đặt nhãn commit; target phải đến từ preflight.
+    luu = _buoc(build["steps"], "Luu ban tin")
+    assert luu and "${NGAY_XUAT_BAN}" in luu["run"] and "${PHIEN}" in luu["run"]
+    assert "date +%H" not in luu["run"] and "date +%Y-%m-%d" not in luu["run"]
+
+    # Không chờ email cho chiều/bản bù quá khứ và vẫn dùng đúng ngày target.
+    cho_email = _buoc(build["steps"], "Buoc 2")
+    assert cho_email and "phien == 'sang'" in cho_email["if"]
+    assert cho_email["env"]["NGAY_XUAT_BAN"] == "${{ needs.kiem-tra-phien.outputs.ngay }}"
+    publish = _buoc(build["steps"], "Buoc 3")
+    assert publish["env"]["ENABLE_EMAIL"] == "${{ vars.ENABLE_EMAIL }}"

@@ -121,6 +121,166 @@ def test_dang_ban_tin_luu_du_ba_pdf_va_index(kho_tam):
     assert set(idx["days"][0]["reports"]["sang"]) == {"vi", "en", "bilingual"}
 
 
+def test_loc_tin_theo_target_khong_gop_tin_ngay_phien_khac():
+    df = pd.DataFrame([
+        {"Thời gian": "23/12/2026 08:00", "Tiêu đề": "Sáng 23"},
+        {"Thời gian": "23/12/2026 16:00", "Tiêu đề": "Chiều 23"},
+        {"Thời gian": "24/12/2026 01:00", "Tiêu đề": "Sáng 24"},
+        {"Thời gian": "23/12/2026 07:00", "Tiêu đề": "Tin đăng trước giờ chiều"},
+        {"Thời gian": "22/12/2026 21:00", "Tiêu đề": "Tin hôm trước còn hợp lệ"},
+        {"Thời gian": "2 giờ trước", "Tiêu đề": "Không rõ giờ"},
+    ])
+    bay_gio = pd.Timestamp("2026-12-24 01:00", tz="Asia/Ho_Chi_Minh")
+    chieu = main.loc_tin_theo_target(df, "2026-12-23", "chieu", bay_gio=bay_gio)
+    assert chieu["Tiêu đề"].tolist() == [
+        "Sáng 23", "Chiều 23", "Tin đăng trước giờ chiều", "Tin hôm trước còn hợp lệ",
+    ]
+    sang = main.loc_tin_theo_target(df, "2026-12-23", "sang", bay_gio=bay_gio)
+    assert sang["Tiêu đề"].tolist() == ["Sáng 23", "Tin đăng trước giờ chiều", "Tin hôm trước còn hợp lệ"]
+    assert main.loc_tin_theo_target(df, "2026-12-23", "chieu", bay_gio=bay_gio, chay_bu=False) is df
+
+
+def test_publish_khong_tin_khong_sua_kho(kho_tam):
+    with pytest.raises(RuntimeError, match="Không có dữ liệu"):
+        main.dang_ban_tin(None, None, None, None, None)
+    assert not (kho_tam / "docs" / "data" / "index.json").exists()
+
+
+def test_ghi_csv_da_loc_xoa_nguon_rong(kho_tam):
+    ten = "tin_trong_nuoc_rss_chuan.csv"
+    (kho_tam / ten).write_text("du lieu cu", encoding="utf-8")
+    df = pd.DataFrame([{"Tiêu đề": "Tin da loc"}])
+    main.ghi_csv_da_loc({ten: df, "cafebiz_tin_moi.csv": pd.DataFrame()})
+    assert pd.read_csv(kho_tam / ten, sep=";")["Tiêu đề"].tolist() == ["Tin da loc"]
+    assert not (kho_tam / "cafebiz_tin_moi.csv").exists()
+
+
+def test_phien_sang_khong_bi_ghi_de_khi_xuat_ban_chieu(kho_tam):
+    main.dang_ban_tin(
+        df_trong_nuoc(), None, None, None, None,
+        ngay="2026-12-23", phien="sang",
+    )
+    pdf_sang = kho_tam / "docs" / "pdf" / "2026-12-23-sang.pdf"
+    truoc = pdf_sang.read_bytes()
+    main.dang_ban_tin(
+        None, None, None, df_quoc_te(), None,
+        ngay="2026-12-23", phien="chieu",
+    )
+    assert pdf_sang.read_bytes() == truoc, "PDF sáng phải được giữ nguyên"
+    goi = json.load(open(kho_tam / "docs" / "data" / "2026-12-23.json", encoding="utf-8"))
+    bao_sang = pdf_report.du_lieu_bao_cao(goi, "vi", ed="sang")
+    bao_chieu = pdf_report.du_lieu_bao_cao(goi, "vi", ed="chieu")
+    assert bao_sang["edition"] == "sang"
+    assert bao_chieu["edition"] == "chieu"
+    assert {m["items"][0]["title"] for m in bao_sang["sections"]} != {
+        m["items"][0]["title"] for m in bao_chieu["sections"]
+    }
+
+
+def test_run_chieu_binh_thuong_giu_pdf_cu(kho_tam, monkeypatch):
+    archive.luu_ban_tin(
+        df_trong_nuoc(), None, None, None, None,
+        gio_hien_thi="07:31 ngày 23/12/2026", ngay="2026-12-23", phien="sang",
+    )
+    original = main.xuat_bao_cao_pdf
+    seen = {}
+
+    def wrapper(*args, **kwargs):
+        seen.update(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(main, "xuat_bao_cao_pdf", wrapper)
+    main.dang_ban_tin(
+        None, None, None, df_quoc_te(), None,
+        ngay="2026-12-23", phien="chieu", chay_bu=False,
+    )
+    assert "phien" not in seen, "run chiều bình thường phải giữ cách dựng PDF cũ"
+    assert "gio_hien_thi" not in seen, "chỉ chạy bù mới dùng giờ cutoff làm footer"
+
+
+def test_feed_loi_khong_lam_mat_cac_feed_khac(kho_tam, monkeypatch):
+    """Một feed Google bị lỗi chỉ bị bỏ qua, các feed còn lại vẫn được dùng."""
+    from types import SimpleNamespace
+
+    class Entry(dict):
+        __getattr__ = dict.get
+
+    entry = Entry({
+        "published": "2026-12-23T01:00:00Z", "title": "Tin còn lại",
+        "link": "https://a.vn/1", "summary": "Mô tả",
+    })
+
+    def parse(url):
+        if "kinh" in url:
+            raise OSError("feed tạm thời lỗi")
+        return SimpleNamespace(entries=[entry], status=200)
+
+    monkeypatch.setattr(main.feedparser, "parse", parse)
+    monkeypatch.setattr(main, "NGUON_CHU_DE_TRONG_NUOC", {})
+    monkeypatch.setattr(main, "goi_gemini", lambda prompt: {"ket_qua": []})
+    df = main.lay_tin_trong_nuoc()
+    assert not df.empty
+    assert (df["Tiêu đề gốc"] == "Tin còn lại").all()
+
+
+def test_xoa_csv_cua_build_khong_de_dong_cu(kho_tam):
+    for ten in main.CSV_CUA_BUILD:
+        (kho_tam / ten).write_text("cu", encoding="utf-8")
+    main.xoa_csv_cua_build()
+    assert not any((kho_tam / ten).exists() for ten in main.CSV_CUA_BUILD)
+
+
+def test_dang_ban_tin_chi_dinh_ngay_va_phien(kho_tam, monkeypatch):
+    """Run bù phải ghi và dựng PDF đúng target, không theo giờ máy."""
+    seen = {}
+    original = main.xuat_bao_cao_pdf
+
+    def wrapper(*args, **kwargs):
+        seen.update(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(main, "xuat_bao_cao_pdf", wrapper)
+    main.dang_ban_tin(
+        df_trong_nuoc(), None, None, df_quoc_te(), None,
+        ngay="2026-12-23", phien="chieu", chay_bu=True,
+    )
+    duong_dan = os.path.join(str(kho_tam), "docs", "data", "2026-12-23.json")
+    goi = json.load(open(duong_dan, encoding="utf-8"))
+    assert goi["date"] == "2026-12-23"
+    assert set(goi["editions"]) == {"chieu"}
+    assert goi["editions"]["chieu"]["generated_at"] == "17:00 ngày 23/12/2026"
+    assert goi["generated_at"] == "17:00 ngày 23/12/2026"
+    assert goi["editions"]["chieu"]["backfilled_at"].endswith("+00:00")
+    assert seen["phien"] == "chieu"
+    assert seen["gio_hien_thi"] == "17:00 ngày 23/12/2026"
+    ten_pdf = set(os.listdir(os.path.join(str(kho_tam), "docs", "pdf")))
+    assert "2026-12-23-chieu.pdf" in ten_pdf
+    assert "2026-12-23-chieu-en.pdf" in ten_pdf
+    assert "2026-12-23-chieu-bi.pdf" in ten_pdf
+
+
+def test_chay_bu_lap_lai_khong_nhan_doi_tin_va_ghi_de_pdf_dung_phien(kho_tam, monkeypatch):
+    calls = []
+    original = main.luu_pdf
+
+    def wrapper(path, ngay, ed, lang, **kwargs):
+        calls.append((ngay, ed, lang, kwargs))
+        return original(path, ngay, ed, lang, **kwargs)
+
+    monkeypatch.setattr(main, "luu_pdf", wrapper)
+    for _ in range(2):
+        main.dang_ban_tin(
+            None, None, None, df_quoc_te(), None,
+            ngay="2026-12-23", phien="chieu", chay_bu=True,
+        )
+    assert len(calls) == 6  # 3 ngôn ngữ × 2 lần chạy
+    assert all(ngay == "2026-12-23" and ed == "chieu" for ngay, ed, _, _ in calls)
+    assert all(kwargs.get("migrar_pdf") is False for _, _, _, kwargs in calls)
+    goi = json.load(open(kho_tam / "docs" / "data" / "2026-12-23.json", encoding="utf-8"))
+    assert sum(len(m["items"]) for m in goi["sections"]) == 1
+    assert (kho_tam / "docs" / "pdf" / "2026-12-23-chieu.pdf").exists()
+
+
 def test_pdf_tieng_anh_co_noi_dung_tieng_anh(kho_tam):
     """Tin đã có bản dịch -> PDF tiếng Anh phải in bản dịch, không in tiếng Việt."""
     main.dang_ban_tin(df_trong_nuoc(), None, None, None, None)

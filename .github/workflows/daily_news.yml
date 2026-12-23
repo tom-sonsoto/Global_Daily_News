@@ -1,17 +1,35 @@
 name: Bao cao tin tuc thi truong hang ngay
 
 on:
-  workflow_dispatch: {}
-  # kich hoat qua nut "Run workflow" hoac API (cron-job.org goi vao day)
-  # LICH DU PHONG trong repo (gio UTC = gio VN - 7): 07:50 VN -> ban sang xuat ban khoang 08:00; 16:20 VN -> ban chieu khoang 16:30.
-  # Chi chay khi phien do CHUA co ban tin (job "kiem-tra-phien" o cuoi file), nen khong chay trung voi cron-job.org.
-  # Luu y: GitHub co the tre lich vai phut den hon nua gio luc cao diem, nen khong dam bao dung 08:00/16:30.
-  # schedule:
-  #   - cron: "50 0 * * *"
-  #   - cron: "20 9 * * *"
+  # cron-job.org van co the goi API; nut Run workflow co them chon ngay/phien.
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Ngay du lieu YYYY-MM-DD; de trong = slot da den lich gan nhat"
+        required: false
+        default: ""
+        type: string
+      edition:
+        description: "Phien can chay; auto = tu chon, chon ro de chay lai mot phien cu the"
+        required: false
+        type: choice
+        options: [auto, sang, chieu]
+        default: auto
+  # Lich du phong trong repo (UTC): 07:50 VN sang, 16:20 VN chieu.
+  # Job kiem-tra-phien bo qua slot da co trong kho de khong trung cron-job.org.
+  schedule:
+    - cron: "50 0 * * *"
+    - cron: "20 9 * * *"
+
+# Hai workflow xuat bu PDF/dich bu cung dung nhom nay de khong ghi docs/ cung luc.
+concurrency:
+  group: daily-news
+  cancel-in-progress: false
 
 jobs:
   build-and-publish:
+    needs: kiem-tra-phien
+    if: needs.kiem-tra-phien.outputs.bo_qua != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -47,21 +65,30 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MEDIA_STACK_API_KEY: ${{ secrets.MEDIA_STACK_API_KEY }}
+          NGAY_XUAT_BAN: ${{ needs.kiem-tra-phien.outputs.ngay }}
+          PHIEN: ${{ needs.kiem-tra-phien.outputs.phien }}
+          CHAY_BU: ${{ needs.kiem-tra-phien.outputs.chay_bu }}
         run: python -u main.py --build
 
       - name: Buoc 2 - Cho den dung 8h00 sang VN (01:00 UTC) - chi khi dang bat email
-        if: env.ENABLE_EMAIL == 'true'
+        if: vars.ENABLE_EMAIL == 'true' && needs.kiem-tra-phien.outputs.phien == 'sang'
+        env:
+          NGAY_XUAT_BAN: ${{ needs.kiem-tra-phien.outputs.ngay }}
         run: |
           python3 -c "
-          import datetime, time
-          now = datetime.datetime.utcnow()
-          target = now.replace(hour=1, minute=0, second=0, microsecond=0)
+          import datetime, os, time
+          from zoneinfo import ZoneInfo
+          vn = ZoneInfo('Asia/Ho_Chi_Minh')
+          now = datetime.datetime.now(vn)
+          target = datetime.datetime.strptime(
+              os.environ['NGAY_XUAT_BAN'] + ' 08:00', '%Y-%m-%d %H:%M'
+          ).replace(tzinfo=vn)
           wait_seconds = (target - now).total_seconds()
           if wait_seconds > 0:
-              print(f'Cho {wait_seconds:.0f} giay de den dung 01:00 UTC (08:00 VN)...')
+              print(f'Cho {wait_seconds:.0f} giay de den dung 08:00 VN cua target...')
               time.sleep(wait_seconds)
           else:
-              print('Da qua 8h00 VN (qua trinh chuan bi mat nhieu thoi gian hon du kien) -> gui email ngay.')
+              print('Da den/qua 08:00 VN cua target -> gui email ngay.')
           "
 
       - name: Buoc 3 - Xuat PDF (Viet/Anh/Song ngu), luu kho luu tru, gui email (neu dang bat)
@@ -70,9 +97,16 @@ jobs:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           RECIPIENT_EMAILS: ${{ secrets.RECIPIENT_EMAILS }}
+          ENABLE_EMAIL: ${{ vars.ENABLE_EMAIL }}
+          NGAY_XUAT_BAN: ${{ needs.kiem-tra-phien.outputs.ngay }}
+          PHIEN: ${{ needs.kiem-tra-phien.outputs.phien }}
+          CHAY_BU: ${{ needs.kiem-tra-phien.outputs.chay_bu }}
         run: python -u main.py --publish
 
       - name: Luu ban tin vao kho (commit docs/data + docs/pdf)
+        env:
+          NGAY_XUAT_BAN: ${{ needs.kiem-tra-phien.outputs.ngay }}
+          PHIEN: ${{ needs.kiem-tra-phien.outputs.phien }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -81,8 +115,8 @@ jobs:
           if git diff --cached --quiet; then
             echo "Khong co thay doi nao de luu."
           else
-            if [ "$(TZ=Asia/Ho_Chi_Minh date +%H)" -lt 12 ]; then PHIEN_TEN=sang; else PHIEN_TEN=chieu; fi
-            git commit -m "Cap nhat ban tin $(TZ=Asia/Ho_Chi_Minh date +%Y-%m-%d) (${PHIEN_TEN})"
+            # Nhãn commit phải lấy đúng target của run, không suy từ giờ commit.
+            git commit -m "Cap nhat ban tin ${NGAY_XUAT_BAN} (${PHIEN})"
             git pull --rebase origin ${{ github.ref_name }}
             git push origin HEAD:${{ github.ref_name }}
           fi
@@ -153,3 +187,32 @@ jobs:
         id: deployment3
         if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
         uses: actions/deploy-pages@v4
+
+  # Chạy trước build để chốt target và tránh lịch dự phòng trùng với cron-job.org.
+  # Job này chỉ dùng thư viện chuẩn và đọc kho, không gọi AI/mạng.
+  kiem-tra-phien:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      ngay: ${{ steps.kt.outputs.ngay }}
+      phien: ${{ steps.kt.outputs.phien }}
+      bo_qua: ${{ steps.kt.outputs.bo_qua }}
+      chay_bu: ${{ steps.kt.outputs.chay_bu }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Chon ngay/phien va kiem tra da xuat ban
+        id: kt
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_DATE: ${{ inputs.date }}
+          INPUT_EDITION: ${{ inputs.edition }}
+        run: |
+          python3 tools/chon_ban_tin.py \
+            --event "$EVENT_NAME" \
+            --schedule "$SCHEDULE" \
+            --date "$INPUT_DATE" \
+            --edition "$INPUT_EDITION" \
+            --output "$GITHUB_OUTPUT"

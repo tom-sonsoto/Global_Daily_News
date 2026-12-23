@@ -378,7 +378,12 @@ def gop_ban_tin(cu, moi_theo_muc, ed, gio_hien_thi, ngay, cap_nhat_gio=True, bac
     if cap_nhat_gio:
         editions[ed] = dict(editions.get(ed, {}))
         editions[ed]["generated_at"] = gio_hien_thi
-        generated_at = gio_hien_thi
+        # Chạy lại phiên sáng trên một ngày đã có chiều không được lùi mốc
+        # hiển thị chung về sáng; phiên chiều gần nhất vẫn là bản mới nhất.
+        if ed == "chieu" or "chieu" not in editions:
+            generated_at = gio_hien_thi
+        else:
+            generated_at = editions["chieu"].get("generated_at") or cu.get("generated_at") or gio_hien_thi
     else:
         # Không đổi generated_at của phiên/file cũ.  Một phiên mới (ngày chưa
         # có kho) vẫn cần một giá trị hiển thị, nhưng backfilled_at bên dưới
@@ -546,7 +551,7 @@ def xay_lai_index(migrar_pdf=True):
     return cac_ngay
 
 
-def luu_pdf(duong_dan_nguon, ngay, ed, lang="vi"):
+def luu_pdf(duong_dan_nguon, ngay, ed, lang="vi", migrar_pdf=True):
     """Chép một file PDF vừa tạo vào docs/pdf/ theo đúng quy ước tên.
 
     Trả về đường dẫn tuyệt đối trong docs/pdf, hoặc None nếu file nguồn không tồn tại
@@ -559,7 +564,7 @@ def luu_pdf(duong_dan_nguon, ngay, ed, lang="vi"):
     dich = _file_pdf(ngay, ed, lang)
     shutil.copyfile(duong_dan_nguon, dich)
     print(f"  -> PDF {lang}: {dich}")
-    xay_lai_index()      # để trang web thấy ngay báo cáo mới của ngôn ngữ này
+    xay_lai_index(migrar_pdf=migrar_pdf)  # để trang web thấy ngay báo cáo mới của ngôn ngữ này
     return dich
 
 
@@ -578,12 +583,17 @@ def luu_ban_tin(
     df_uae=None,
     cap_nhat_gio=True,
     backfilled_at="",
+    chay_migration=None,
 ):
-    """Gộp bản tin của lần chạy này vào file của ngày. Trả về đường dẫn file JSON,
-    hoặc None nếu lần chạy này không có tin nào (khi đó không đụng gì tới kho).
+    """Gộp bản tin của lần chạy này vào file của ngày. Trả về đường dẫn file JSON
+    khi kho có dữ liệu, kể cả backfill idempotent không thêm tin mới; trả về None
+    nếu lần chạy này không tạo/không có kho dữ liệu hợp lệ để dùng tiếp.
     gio_mediastack_la_vn: True nếu bảng Mediastack truyền vào đã ở giờ Việt Nam (main.py mới).
     Mặc định False = coi như giờ UTC (main.py cũ) và tự đổi, nên hai file cập nhật lệch nhau cũng không làm sai giờ.
-    `cap_nhat_gio=False` dùng cho bù lịch sử: giữ generated_at cũ và ghi backfilled_at riêng."""
+    `cap_nhat_gio=False` dùng cho bù lịch sử: giữ generated_at cũ và ghi backfilled_at riêng.
+    `chay_migration=False` dành cho chạy bù target đã chốt: không migration toàn kho ngoài phạm vi yêu cầu."""
+    if chay_migration is None:
+        chay_migration = cap_nhat_gio
     if ngay is None:
         ngay = pd.Timestamp.now("Asia/Ho_Chi_Minh").strftime("%Y-%m-%d")
     if not RE_NGAY.match(ngay):
@@ -621,9 +631,9 @@ def luu_ban_tin(
     except Exception as e:  # noqa: BLE001
         print(f"  ⚠️ Bỏ qua bộ lọc tín hiệu do lỗi: {e}")
 
-    # Backfill chỉ được chạm vào dữ liệu UAE được yêu cầu.  Không chạy các
-    # migration toàn kho hay đổi tên PDF cũ trong chế độ này.
-    if cap_nhat_gio:
+    # Run thường giữ migration cũ; chạy bù target đã chốt tắt migration toàn
+    # kho/đổi tên PDF cũ để không thay đổi dữ liệu ngoài phạm vi yêu cầu.
+    if chay_migration:
         sua_gio_mediastack_cu()             # chuyển một lần các ngày cũ (giờ UTC -> giờ VN)
     if not gio_mediastack_la_vn:            # bảng Mediastack lần này còn ở giờ UTC
         for it in moi_theo_muc["mediastack"]:
@@ -631,7 +641,7 @@ def luu_ban_tin(
 
     duong_dan_json = os.path.join(DATA_DIR, f"{ngay}.json")
     cu = _doc_json(duong_dan_json, None)
-    if cap_nhat_gio:
+    if chay_migration:
         _migrar_pdf_cu(ngay, cu)      # chỉ migration bình thường, không trong backfill
     truoc = sum(len(m.get("items", [])) for m in (cu or {}).get("sections", []))
 
@@ -640,22 +650,24 @@ def luu_ban_tin(
         cap_nhat_gio=cap_nhat_gio, backfilled_at=backfilled_at,
     )
     sau = sum(len(m["items"]) for m in goi["sections"])
-    if not cap_nhat_gio and sau == truoc:
+    if not cap_nhat_gio and sau == truoc and truoc:
         # Không ghi lại generated_at/backfilled_at hoặc migration khi không có
-        # tin mới nào được thêm.  Đây là một backfill idempotent.
-        print("  -> Không có tin mới; giữ nguyên file kho.")
-        return None
+        # tin mới nào được thêm.  Đây là một backfill idempotent.  Vẫn trả về
+        # đường dẫn kho hiện có để caller có thể dựng lại PDF mà không báo lỗi
+        # hay ghi đè dữ liệu; None chỉ dành cho trường hợp không có kho hợp lệ.
+        print("  -> Không có tin mới; giữ nguyên file kho và dùng lại kho hiện có.")
+        return duong_dan_json
     _ghi_json(duong_dan_json, goi)
     print(f"  -> {duong_dan_json}: {truoc} tin cũ + {sau - truoc} tin mới = {sau} tin.")
 
     # PDF của lần chạy này: giữ lại vĩnh viễn, mỗi phiên + mỗi ngôn ngữ một file
     if pdf_theo_ngon_ngu:
         for lang, duong_dan in pdf_theo_ngon_ngu.items():
-            luu_pdf(duong_dan, ngay, ed, lang)
+            luu_pdf(duong_dan, ngay, ed, lang, migrar_pdf=chay_migration)
     elif duong_dan_pdf and os.path.exists(duong_dan_pdf):
-        luu_pdf(duong_dan_pdf, ngay, ed, "vi")
+        luu_pdf(duong_dan_pdf, ngay, ed, "vi", migrar_pdf=chay_migration)
 
-    xay_lai_index(migrar_pdf=cap_nhat_gio)
+    xay_lai_index(migrar_pdf=chay_migration)
     return duong_dan_json
 
 
