@@ -1803,9 +1803,11 @@ test("Market Clock: snapshot đồng bộ giờ/ngày UAE, Việt Nam và UTC th
   assert.strictEqual(uae.flag, "assets/flags/ae.svg");
 
   const vn = h.api.snapshot({ market: MARKETS.markets[1], lang: "vi" }, at);
+  const vnEn = h.api.snapshot({ market: MARKETS.markets[1], lang: "en" }, at);
   assert.strictEqual(vn.localTime, "03:03:05");
   assert.strictEqual(vn.utcTime, "20:03:05");
-  assert.strictEqual(vn.marketName, "Việt Nam · TP. Hồ Chí Minh");
+  assert.strictEqual(vn.marketName, "Việt Nam · HCM");
+  assert.strictEqual(vnEn.marketName, "Vietnam · HCM");
   assert.match(vn.localDate, /Thứ Năm/);
   assert.match(vn.utcDate, /Thứ Tư/);
   assert.strictEqual(vn.liveLabel, "TRỰC TIẾP");
@@ -1823,7 +1825,7 @@ test("Market Clock: render ghi đúng trường, cờ và chỉ tạo một time
   assert.strictEqual(h.fields.flag.attrs.src, "assets/flags/ae.svg");
   assert.strictEqual(h.fields["local-time"].attrs.datetime, at.toISOString());
   h.api.update({ market: MARKETS.markets[1], lang: "vi" }, at);
-  assert.strictEqual(h.fields.market.textContent, "Việt Nam · TP. Hồ Chí Minh");
+  assert.strictEqual(h.fields.market.textContent, "Việt Nam · HCM");
   assert.strictEqual(h.fields["local-time"].textContent, "03:03:05");
   assert.strictEqual(h.fields.flag.attrs.src, "assets/flags/vn.svg");
   assert.strictEqual(h.intervals.length, 1, "đổi thị trường không được tạo thêm timer");

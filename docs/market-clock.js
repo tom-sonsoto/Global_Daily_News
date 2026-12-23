@@ -21,7 +21,7 @@
       utcOffset: "GMT+7",
       flag: "assets/flags/vn.svg",
       label: { en: "Vietnam", vi: "Việt Nam" },
-      clockCity: { en: "Ho Chi Minh City", vi: "TP. Hồ Chí Minh" }
+      clockCity: { en: "HCM", vi: "HCM" }
     }
   };
 

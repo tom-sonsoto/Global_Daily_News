@@ -33,7 +33,7 @@
       "flag": "assets/flags/vn.svg",
       "timeZone": "Asia/Ho_Chi_Minh",
       "utcOffset": "GMT+7",
-      "clockCity": { "en": "Ho Chi Minh City", "vi": "TP. Hồ Chí Minh" },
+      "clockCity": { "en": "HCM", "vi": "HCM" },
       "accent": "#DA251D",
       "legacy_region": "dom",
       "show_global": true,
