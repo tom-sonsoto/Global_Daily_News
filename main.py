@@ -28,6 +28,8 @@ import time
 import smtplib
 import mimetypes
 import argparse
+import re
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from urllib.parse import quote_plus
 
@@ -41,7 +43,7 @@ from google.genai import types
 from google.genai.errors import APIError
 
 from archive import (  # kho lưu trữ bản tin (trang GitHub Pages)
-    luu_ban_tin, luu_pdf, xay_lai_index, phien_hien_tai, TEN_PHIEN, _tom_tat_loi_api,
+    luu_ban_tin, luu_pdf, xay_lai_index, phien_hien_tai, TEN_PHIEN, RE_NGAY, _tom_tat_loi_api,
 )
 from translate_en import dich_kho_luu_tru                   # bản dịch tiếng Anh cho trang web
 from tom_tat_lai import chua_tom_tat_kho                    # tự tóm tắt lại các tin bị lỗi trong kho
@@ -72,8 +74,8 @@ HEADERS = {
     )
 }
 
-# Công tắc gửi email: đọc từ ENABLE_EMAIL (đặt trong .github/workflows/daily_news.yml).
-# Mặc định TẮT. Muốn gửi lại: đặt ENABLE_EMAIL: "true" trong workflow.
+# Công tắc gửi email: đọc từ ENABLE_EMAIL. Workflow truyền Actions variable
+# ENABLE_EMAIL vào bước publish; mặc định TẮT.
 EMAIL_BAT = os.environ.get("ENABLE_EMAIL", "false").strip().lower() in ("1", "true", "yes", "on")
 
 
@@ -272,6 +274,19 @@ def lay_tin_ngan_hang_trung_uong(id_bat_dau):
 # ======================================================================
 # 1. TIN TRONG NƯỚC (Google News RSS)
 # ======================================================================
+def _doc_feed_an_toan(url, ten_nguon):
+    """Đọc một feed; lỗi của feed này không làm mất toàn bộ lần chạy."""
+    try:
+        feed = feedparser.parse(url)
+        entries = list(feed.entries)
+        if not entries:
+            print(f"  ⚠️ Feed {ten_nguon} không có bài nào (HTTP {getattr(feed, 'status', '?')}).")
+        return entries
+    except Exception as e:
+        print(f"  ⚠️ Không đọc được feed {ten_nguon}: {e}")
+        return []
+
+
 def lay_tin_trong_nuoc():
     print("\n[1/5] Đang lấy tin trong nước (Google News RSS)...")
     nguon = {
@@ -284,8 +299,7 @@ def lay_tin_trong_nuoc():
     danh_sach_tin = []
     id_counter = 0
     for chuyen_muc, url in nguon.items():
-        feed = feedparser.parse(url)
-        for entry in feed.entries[:5]:
+        for entry in _doc_feed_an_toan(url, chuyen_muc)[:5]:
             try:
                 thoi_gian_goc = pd.to_datetime(entry.published, utc=True)
                 thoi_gian_str = thoi_gian_goc.tz_convert("Asia/Ho_Chi_Minh").strftime("%d/%m/%Y %H:%M")
@@ -362,8 +376,7 @@ def lay_tin_quoc_te():
     danh_sach_tin = []
     id_counter = 0
     for chuyen_muc, url in nguon.items():
-        feed = feedparser.parse(url)
-        for entry in feed.entries[:5]:
+        for entry in _doc_feed_an_toan(url, chuyen_muc)[:5]:
             try:
                 thoi_gian_goc = pd.to_datetime(entry.published, utc=True)
                 thoi_gian_str = thoi_gian_goc.tz_convert("Asia/Ho_Chi_Minh").strftime("%d/%m/%Y %H:%M")
@@ -978,7 +991,8 @@ def xuat_pdf_theo_ngon_ngu(ngay, ngon_ngu, thu_muc_ra=None, gio_chay=None, phien
 
 
 def xuat_bao_cao_pdf(df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack,
-                     ngay=None, ngon_ngu=("vi", "en", "bilingual"), df_uae=None):
+                     ngay=None, ngon_ngu=("vi", "en", "bilingual"), df_uae=None, phien=None,
+                     gio_hien_thi=None):
     """Dựng báo cáo PDF từ KHO LƯU TRỮ của ngày hiện tại.
 
     Bảng dữ liệu (5 DataFrame) vẫn được nhận vào để tương thích với cách gọi cũ và để
@@ -986,9 +1000,9 @@ def xuat_bao_cao_pdf(df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediast
     nhờ đó bản tiếng Việt và tiếng Anh luôn khớp nhau.
     """
     print("\n[5/5] Đang dựng báo cáo và xuất PDF...")
-    gio_chay = pd.Timestamp.now("Asia/Ho_Chi_Minh")
+    gio_chay = pd.Timestamp.now(MUI_GIO_VN)
     ngay = ngay or gio_chay.strftime("%Y-%m-%d")
-    gio_hien_thi_footer = gio_chay.strftime("%H:%M ngày %d/%m/%Y")
+    gio_hien_thi_footer = gio_hien_thi or gio_chay.strftime("%H:%M ngày %d/%m/%Y")
 
     tat_ca_rong = all(df is None or len(df) == 0
                       for df in (df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack, df_uae))
@@ -999,7 +1013,9 @@ def xuat_bao_cao_pdf(df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediast
     ket_qua = {}
     for lang in ngon_ngu:
         try:
-            meta = xuat_pdf_theo_ngon_ngu(ngay, lang, gio_chay=gio_chay)
+            # `phien=None` giữ hành vi cũ của lời gọi trực tiếp (lấy phiên gần
+            # nhất trong kho).  Pipeline chỉ truyền ed khi cần tách phiên.
+            meta = xuat_pdf_theo_ngon_ngu(ngay, lang, gio_chay=gio_chay, phien=phien)
             if meta:
                 ket_qua[lang] = meta
         except Exception as e:
@@ -1128,6 +1144,128 @@ def gui_email(danh_sach_pdf, gio_hien_thi_footer):
 # ======================================================================
 # MAIN
 # ======================================================================
+def _thoi_gian_tin_vn(row):
+    """Đọc timestamp nguồn của một dòng và chuyển về giờ Việt Nam.
+
+    Ưu tiên ISO/metadata có ngày rõ ràng; chỉ chấp nhận chuỗi có năm để không
+    biến một chuỗi giờ tương đối như '2 giờ trước' thành ngày bịa.
+    """
+    for cot in ("Giờ đăng ISO", "published_at", "Ngày đăng", "Thời gian"):
+        raw = row.get(cot, "")
+        if raw is None or raw is pd.NA:
+            continue
+        try:
+            if pd.isna(raw):
+                continue
+        except (TypeError, ValueError):
+            pass
+        text = str(raw).strip()
+        if not text or not re.search(r"\d{4}", text):
+            continue
+        for fmt in ("%d/%m/%Y %H:%M", "%d/%m/%Y"):
+            try:
+                return pd.Timestamp(datetime.strptime(text, fmt)).tz_localize("Asia/Ho_Chi_Minh")
+            except ValueError:
+                pass
+        try:
+            ts = pd.to_datetime(text, errors="raise")
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if pd.isna(ts):
+            continue
+        if ts.tzinfo is None:
+            return ts.tz_localize("Asia/Ho_Chi_Minh")
+        return ts.tz_convert("Asia/Ho_Chi_Minh")
+    return None
+
+
+# Giờ chốt nội dung của hai phiên theo lịch cron-job.org.  Đây là mốc dùng
+# khi chạy bù sau giờ thực tế, không phải quy tắc gán phiên cho bài hằng ngày.
+GIO_CHOT_TARGET_VN = {"sang": (8, 0), "chieu": (17, 0)}
+GIO_SLOT_TARGET_VN = {"sang": (7, 50), "chieu": (16, 20)}
+MUI_GIO_VN = "Asia/Ho_Chi_Minh"
+
+
+def _moc_target(ngay, phien, gio):
+    gio_va_phut = gio[phien]
+    return pd.Timestamp(f"{ngay} {gio_va_phut[0]:02d}:{gio_va_phut[1]:02d}:00", tz=MUI_GIO_VN)
+
+
+def _vn_timestamp(bay_gio=None):
+    bay_gio = bay_gio if bay_gio is not None else pd.Timestamp.now(MUI_GIO_VN)
+    if bay_gio.tzinfo is None:
+        return bay_gio.tz_localize(MUI_GIO_VN)
+    return bay_gio.tz_convert(MUI_GIO_VN)
+
+
+def _kiem_tra_target_khong_tuong_lai(ngay, phien, bay_gio=None):
+    """Không cho phép thu thập một slot chưa đến lịch làm bản tin đã xuất bản."""
+    if not ngay or phien not in TEN_PHIEN:
+        return
+    bay_gio = _vn_timestamp(bay_gio)
+    moc = _moc_target(ngay, phien, GIO_SLOT_TARGET_VN)
+    if moc > bay_gio:
+        raise ValueError(f"Target {ngay} ({phien}) chưa đến lịch {moc.strftime('%H:%M %d/%m/%Y')} giờ VN.")
+
+
+def target_la_chay_bu(ngay, phien, bay_gio=None):
+    """True khi target không còn là slot hiện tại của lần chạy bình thường."""
+    if not ngay or phien not in TEN_PHIEN:
+        return False
+    bay_gio = _vn_timestamp(bay_gio)
+    hom_nay = bay_gio.strftime("%Y-%m-%d")
+    phien_thuc = "sang" if bay_gio.hour < 12 else "chieu"
+    if ngay != hom_nay or phien != phien_thuc:
+        return True
+    # Một target sáng/chiều hôm nay nhưng slot chưa tới cũng cần được chặn ở
+    # bước kiểm tra trước khi thu thập; không được ghi nhãn tương lai.
+    return _moc_target(ngay, phien, GIO_SLOT_TARGET_VN) > bay_gio
+
+
+def chay_bu_tu_env(ngay, phien, bay_gio=None):
+    """Đọc cờ đã chốt ở preflight; fallback cho CLI chạy trực tiếp."""
+    raw = os.environ.get("CHAY_BU", "").strip().lower()
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    if raw:
+        raise ValueError(f"CHAY_BU phải là true/false, nhận được: {raw!r}")
+    return target_la_chay_bu(ngay, phien, bay_gio=bay_gio)
+
+
+def loc_tin_theo_target(df, ngay, phien, bay_gio=None, chay_bu=None):
+    """Giữ tin không muộn hơn cutoff của target khi chạy bù.
+
+    Run hằng ngày bình thường không bị lọc.  Với chạy bù, bài từ hôm trước
+    vẫn được giữ nếu thuộc cutoff; chỉ loại bài đăng sau cutoff hoặc thiếu
+    timestamp, thay vì gán tin của ngày sau vào bản tin lịch sử.
+    """
+    if df is None or df.empty:
+        return df
+    bay_gio = _vn_timestamp(bay_gio)
+    if chay_bu is None:
+        chay_bu = chay_bu_tu_env(ngay, phien, bay_gio=bay_gio)
+    if not chay_bu:
+        return df
+    _kiem_tra_target_khong_tuong_lai(ngay, phien, bay_gio=bay_gio)
+    cutoff = _moc_target(ngay, phien, GIO_CHOT_TARGET_VN)
+
+    giu = []
+    bo_qua = 0
+    for _, row in df.iterrows():
+        ts = _thoi_gian_tin_vn(row)
+        if ts is not None and ts <= cutoff:
+            giu.append(row)
+        else:
+            bo_qua += 1
+    print(f"  -> Lọc chạy bù {ngay} ({phien}, cutoff {cutoff.strftime('%H:%M')} VN): "
+          f"giữ {len(giu)}, bỏ {bo_qua} tin sau cutoff/thiếu giờ.")
+    if not giu:
+        return df.iloc[0:0].copy()
+    return pd.DataFrame(giu, columns=df.columns).reset_index(drop=True)
+
+
 def doc_csv_an_toan(ten_file):
     """Đọc lại 1 file CSV đã lưu ở Bước 1. Trả về DataFrame trống nếu file không tồn tại
     (do nguồn đó hôm nay không có bài nào), và thay mọi giá trị trống/NaN bằng chuỗi rỗng
@@ -1138,7 +1276,46 @@ def doc_csv_an_toan(ten_file):
     df = pd.read_csv(duong_dan, sep=";", encoding="utf-8-sig")
     # Một số cột tùy chọn (như nhãn AI) lẫn số và ô rỗng; object giúp fillna("")
     # không đổi dtype hoặc cảnh báo/lỗi ở các phiên Pandas mới.
-    return df.astype(object).fillna("")
+    df = df.astype(object).fillna("")
+    ngay_ep = os.environ.get("NGAY_XUAT_BAN", "").strip()
+    if ngay_ep:
+        phien_ep = os.environ.get("PHIEN", "").strip().lower()
+        if phien_ep not in TEN_PHIEN:
+            phien_ep = phien_hien_tai()
+        return loc_tin_theo_target(df, ngay_ep, phien_ep)
+    return df
+
+
+CSV_CUA_BUILD = (
+    "tin_trong_nuoc_rss_chuan.csv",
+    "timeline_cafef_loc_tin.csv",
+    "cafebiz_tin_moi.csv",
+    "tin_quoc_te_rss_chuan.csv",
+    "mediastack_tin_quoc_te.csv",
+    "uae_tin_noi_bat.csv",
+)
+
+
+def ghi_csv_da_loc(cac_bang):
+    """Ghi lại CSV sau khi lọc target; nguồn rỗng phải bị xóa, không đọc CSV cũ."""
+    for ten_file, df in cac_bang.items():
+        duong_dan = os.path.join(WORKDIR, ten_file)
+        if df is None or df.empty:
+            try:
+                os.remove(duong_dan)
+            except FileNotFoundError:
+                pass
+            continue
+        df.to_csv(duong_dan, index=False, sep=";", encoding="utf-8-sig")
+
+
+def xoa_csv_cua_build():
+    """Xóa CSV của lần build trước để nguồn rỗng không đọc nhầm dữ liệu cũ."""
+    for ten_file in CSV_CUA_BUILD:
+        try:
+            os.remove(os.path.join(WORKDIR, ten_file))
+        except FileNotFoundError:
+            pass
 
 
 def bo_chuoi_loi_tom_tat(df):
@@ -1156,14 +1333,25 @@ def bo_chuoi_loi_tom_tat(df):
 def ngay_xuat_ban():
     """Ngày xuất bản theo giờ Việt Nam (YYYY-MM-DD).
 
-    Một chỗ duy nhất để pipeline và kiểm thử cùng biết bản tin thuộc ngày nào,
-    tránh lệch khi chạy qua nửa đêm.
+    Workflow có thể chốt `NGAY_XUAT_BAN` để chạy bù một ngày đã chọn.  Giá trị
+    này phải được kiểm tra trước khi đọc/ghi kho; không để một lần chạy tay
+    vô tình ghi sang ngày hiện tại chỉ vì chạy qua nửa đêm.
     """
+    ngay_ep = os.environ.get("NGAY_XUAT_BAN", "").strip()
+    if ngay_ep:
+        if not RE_NGAY.fullmatch(ngay_ep):
+            raise ValueError(f"NGAY_XUAT_BAN phải có dạng YYYY-MM-DD, nhận được: {ngay_ep!r}")
+        try:
+            datetime.strptime(ngay_ep, "%Y-%m-%d")
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"NGAY_XUAT_BAN không hợp lệ: {ngay_ep!r}") from e
+        return ngay_ep
     return pd.Timestamp.now("Asia/Ho_Chi_Minh").strftime("%Y-%m-%d")
 
 
 def dang_ban_tin(df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack,
-                 ngon_ngu_pdf=("vi", "en", "bilingual"), df_uae=None):
+                 ngon_ngu_pdf=("vi", "en", "bilingual"), df_uae=None, ngay=None, phien=None,
+                 chi_dinh_pham_vi=None, chay_bu=None):
     """Quy trình xuất bản một lần chạy:
 
       1. Gộp tin vào kho lưu trữ (docs/data/YYYY-MM-DD.json)  <- nguồn dữ liệu duy nhất
@@ -1175,14 +1363,47 @@ def dang_ban_tin(df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack,
 
     Một nguồn tin lỗi, một lần gọi Gemini lỗi, một file PDF lỗi... đều chỉ được ghi log.
     """
+    # Chốt một lần ở đầu quy trình: kho, PDF và file commit đều dùng cùng
+    # ngày/phiên, kể cả khi bước publish chạy sau nửa đêm.
+    target_duoc_chi_dinh = bool(ngay is not None or phien is not None or os.environ.get("NGAY_XUAT_BAN", "").strip())
+    ngay = ngay or ngay_xuat_ban()
+    phien = phien or phien_hien_tai()
+    if phien not in TEN_PHIEN:
+        raise ValueError(f"Phiên không hợp lệ: {phien!r}")
+    if chay_bu is None:
+        chay_bu = target_duoc_chi_dinh and chay_bu_tu_env(ngay, phien)
+    if chi_dinh_pham_vi is None:
+        # Run bù chỉ vá đúng ngày của nó; run thường vẫn giữ các bước sửa
+        # tóm tắt/dịch bù trên kho gần đây như trước.
+        chi_dinh_pham_vi = chay_bu
+    gio_chay = pd.Timestamp.now(MUI_GIO_VN)
+    if chay_bu:
+        moc_hien_thi = _moc_target(ngay, phien, GIO_CHOT_TARGET_VN)
+        gio_hien_thi = moc_hien_thi.strftime("%H:%M ngày %d/%m/%Y")
+        backfilled_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    else:
+        gio_hien_thi = gio_chay.strftime("%H:%M ngày %d/%m/%Y")
+        backfilled_at = ""
+
+    if all(df is None or df.empty for df in
+           (df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack, df_uae)):
+        raise RuntimeError("Không có dữ liệu trong lần publish; không sửa kho hoặc tạo PDF rỗng.")
+
     loi_kho = None
     try:
-        luu_ban_tin(
+        tham_so_kho = {
+            "gio_hien_thi": gio_hien_thi,
+            "gio_mediastack_la_vn": True,  # lay_tin_mediastack() đã đổi sang giờ Việt Nam
+            "df_uae": df_uae, "ngay": ngay, "phien": phien,
+        }
+        if chay_bu:
+            tham_so_kho.update(cap_nhat_gio=True, backfilled_at=backfilled_at, chay_migration=False)
+        duong_dan_kho = luu_ban_tin(
             df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack,
-            gio_hien_thi=pd.Timestamp.now("Asia/Ho_Chi_Minh").strftime("%H:%M ngày %d/%m/%Y"),
-            gio_mediastack_la_vn=True,      # lay_tin_mediastack() đã đổi sang giờ Việt Nam
-            df_uae=df_uae,
+            **tham_so_kho,
         )
+        if not duong_dan_kho:
+            raise RuntimeError("Không có tin hợp lệ để ghi kho; không tạo PDF rỗng.")
     except Exception as e:
         loi_kho = e
         print(f"  ❌ Lỗi khi lưu kho lưu trữ: {e}")
@@ -1193,27 +1414,46 @@ def dang_ban_tin(df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack,
 
     print("\n[Tự sửa tóm tắt] Đang tóm tắt lại các tin bị lỗi ở lần gọi Gemini trước...")
     try:
-        chua_tom_tat_kho(goi_gemini)      # không bao giờ làm sập quy trình: lỗi chỉ được ghi log
+        if chi_dinh_pham_vi:
+            chua_tom_tat_kho(goi_gemini, ngay_chi_dinh=[ngay])
+        else:
+            chua_tom_tat_kho(goi_gemini)  # không bao giờ làm sập quy trình: lỗi chỉ được ghi log
     except Exception as e:
         print(f"  ⚠️ Bỏ qua bước sửa tóm tắt do lỗi: {e}")
     print("\n[Bản dịch tiếng Anh] Đang dịch các tin chưa có bản tiếng Anh...")
     try:
-        dich_kho_luu_tru(goi_gemini_en)   # EN mới dùng Gemini 3.1 Flash Lite
+        if chi_dinh_pham_vi:
+            dich_kho_luu_tru(goi_gemini_en, ngay_chi_dinh=[ngay])
+        else:
+            dich_kho_luu_tru(goi_gemini_en)  # EN mới dùng Gemini 3.1 Flash Lite
     except Exception as e:
         print(f"  ⚠️ Bỏ qua bước dịch tiếng Anh do lỗi: {e}")
 
     # PDF dựng từ kho SAU khi đã dịch -> bản tiếng Anh có nội dung tiếng Anh mới nhất.
+    # Giữ hành vi PDF cũ của run thường.  Chỉ tách theo ed khi chạy bù hoặc
+    # khi phiên sáng có nguy cơ ghi đè nội dung/nhãn của phiên chiều đã có.
+    pdf_theo_phien = chay_bu or phien == "sang"
+    tham_so_pdf = {
+        "ngay": ngay, "ngon_ngu": ngon_ngu_pdf, "df_uae": df_uae,
+    }
+    if pdf_theo_phien:
+        tham_so_pdf["phien"] = phien
+    if chay_bu:
+        tham_so_pdf["gio_hien_thi"] = gio_hien_thi
     pdf_theo_ngon_ngu, gio_hien_thi_footer = xuat_bao_cao_pdf(
-        df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack, ngon_ngu=ngon_ngu_pdf, df_uae=df_uae
+        df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack,
+        **tham_so_pdf,
     )
 
     # Lưu PDF vào docs/pdf/ + cập nhật index.json (idempotent: chạy lại cùng phiên chỉ ghi đè PDF của phiên đó)
     if pdf_theo_ngon_ngu:
         try:
-            ngay = ngay_xuat_ban()
             for lang, meta in pdf_theo_ngon_ngu.items():
-                luu_pdf(meta["path"], ngay, meta.get("edition") or phien_hien_tai(), lang)
-            xay_lai_index()
+                if chay_bu:
+                    luu_pdf(meta["path"], ngay, meta.get("edition") or phien, lang, migrar_pdf=False)
+                else:
+                    luu_pdf(meta["path"], ngay, meta.get("edition") or phien, lang)
+            xay_lai_index(migrar_pdf=not chay_bu)
         except Exception as e:
             # Lỗi lưu PDF không được phá kho dữ liệu đã ghi ở bước 1
             print(f"  ❌ Lỗi khi lưu PDF vào kho lưu trữ: {e}")
@@ -1249,7 +1489,8 @@ def main():
              "Dùng khi cần bổ sung bản tiếng Anh / song ngữ cho báo cáo đã có.",
     )
     parser.add_argument(
-        "--date", default="", help="Ngày dữ liệu cho --only-pdf (YYYY-MM-DD, mặc định hôm nay).",
+        "--date", default="",
+        help="Ngày dữ liệu YYYY-MM-DD cho --build/--publish/--only-pdf; mặc định dùng NGAY_XUAT_BAN hoặc hôm nay (giờ VN).",
     )
     parser.add_argument(
         "--lang", default="vi,en,bilingual",
@@ -1257,9 +1498,29 @@ def main():
     )
     parser.add_argument(
         "--edition", choices=("sang", "chieu"), default="",
-        help="Phiên cần xuất lại cho --only-pdf; mặc định dùng phiên gần nhất trong kho.",
+        help="Phiên cần chạy/xuất lại (sang hoặc chieu); mặc định dùng PHIEN hoặc phiên trong kho.",
     )
     args = parser.parse_args()
+
+    # Workflow truyền ngày/phiên qua môi trường để cả hai lệnh --build và
+    # --publish dùng cùng một bản tin.  CLI cũng nhận cùng hai tham số để chạy
+    # bù thủ công mà không phụ thuộc giờ của máy.
+    ngay_env = os.environ.get("NGAY_XUAT_BAN", "").strip()
+    phien_env = os.environ.get("PHIEN", "").strip().lower()
+    if phien_env == "auto":
+        phien_env = ""
+    if phien_env and phien_env not in TEN_PHIEN:
+        parser.error(f"PHIEN phải là sang hoặc chieu, nhận được: {phien_env!r}")
+    ngay_chi_dinh = args.date or ngay_env or None
+    phien_chi_dinh = args.edition or phien_env or None
+    if ngay_chi_dinh:
+        os.environ["NGAY_XUAT_BAN"] = ngay_chi_dinh
+        try:
+            ngay_xuat_ban()  # kiểm tra ngay trước khi gọi nguồn/AI
+        except ValueError as e:
+            parser.error(str(e))
+    if phien_chi_dinh:
+        os.environ["PHIEN"] = phien_chi_dinh
 
     # Chế độ 3: chỉ xuất lại PDF từ kho (bổ sung báo cáo tiếng Anh cho ngày đã có)
     if args.only_pdf:
@@ -1271,17 +1532,42 @@ def main():
         if sai or not ngon_ngu:
             sys.exit(f"❌ --lang không hợp lệ: {args.lang!r}. Chọn trong: {', '.join(NGON_NGU_HOP_LE)}")
         ket_qua = {}
+        phien_pdf = args.edition or phien_chi_dinh or None
         for lang in ngon_ngu:
-            meta = xuat_pdf_theo_ngon_ngu(ngay, lang, phien=args.edition or None)
+            meta = xuat_pdf_theo_ngon_ngu(ngay, lang, phien=phien_pdf)
             if meta:
                 ket_qua[lang] = meta
         if not ket_qua:
             sys.exit(f"❌ Không xuất được PDF nào cho ngày {ngay} (chưa có dữ liệu?).")
         for lang, meta in ket_qua.items():
-            luu_pdf(meta["path"], ngay, meta.get("edition") or args.edition or phien_hien_tai(), lang)
+            luu_pdf(meta["path"], ngay, meta.get("edition") or phien_pdf or phien_hien_tai(), lang)
         xay_lai_index()
         print(f"\n🎉 ĐÃ XUẤT LẠI PDF ({', '.join(ket_qua)}) CHO NGÀY {ngay}.")
         return
+
+    if ngay_chi_dinh and not phien_chi_dinh:
+        # Với --build/--publish, --date không kèm --edition dùng cùng quy tắc
+        # auto của workflow (ngày quá khứ -> chiều; hôm nay -> slot đã tới).
+        from tools.chon_ban_tin import chon_ban_tin
+        try:
+            _, phien_chi_dinh = chon_ban_tin(
+                ngay_chi_dinh, "auto", bay_gio=datetime.now(timezone.utc)
+            )
+        except ValueError as e:
+            parser.error(str(e))
+        os.environ["PHIEN"] = phien_chi_dinh
+
+    if phien_chi_dinh and not ngay_chi_dinh:
+        # --edition không kèm --date vẫn chốt đúng ngày hiện tại cho cả hai
+        # process build/publish, thay vì chỉ đổi nhãn phiên.
+        ngay_chi_dinh = ngay_xuat_ban()
+        os.environ["NGAY_XUAT_BAN"] = ngay_chi_dinh
+
+    if (ngay_chi_dinh or phien_chi_dinh) and not args.only_pdf:
+        try:
+            _kiem_tra_target_khong_tuong_lai(ngay_chi_dinh or ngay_xuat_ban(), phien_chi_dinh or phien_hien_tai())
+        except ValueError as e:
+            parser.error(str(e))
 
     # Chế độ 2: đọc lại 5 file CSV đã lưu ở Bước 1 -> xuất PDF -> lưu kho -> (gửi email)
     if args.publish:
@@ -1292,23 +1578,51 @@ def main():
             doc_csv_an_toan("tin_quoc_te_rss_chuan.csv"),
             doc_csv_an_toan("mediastack_tin_quoc_te.csv"),
             df_uae=doc_csv_an_toan("uae_tin_noi_bat.csv"),
+            ngay=ngay_chi_dinh, phien=phien_chi_dinh,
         )
         print("\n🎉 ĐÃ XUẤT PDF VÀ LƯU KHO LƯU TRỮ.")
         return
 
     # Chế độ 1 (--build) hoặc chạy đầy đủ như cũ (không truyền cờ gì):
+    # Không để CSV của lần chạy trước lấp đầy một nguồn vừa bị lỗi/rỗng.
+    xoa_csv_cua_build()
     df_trong_nuoc = lay_tin_trong_nuoc()
     df_quoc_te = lay_tin_quoc_te()
     df_cafef, df_cafebiz = lay_tin_cafef_cafebiz()
     df_mediastack = lay_tin_mediastack()
     df_uae = lay_tin_uae(goi_gemini_en=goi_gemini_en)
 
+    if ngay_chi_dinh:
+        phien_loc = phien_chi_dinh or phien_hien_tai()
+        chay_bu_target = chay_bu_tu_env(ngay_chi_dinh, phien_loc)
+        df_trong_nuoc = loc_tin_theo_target(df_trong_nuoc, ngay_chi_dinh, phien_loc, chay_bu=chay_bu_target)
+        df_quoc_te = loc_tin_theo_target(df_quoc_te, ngay_chi_dinh, phien_loc, chay_bu=chay_bu_target)
+        df_cafef = loc_tin_theo_target(df_cafef, ngay_chi_dinh, phien_loc, chay_bu=chay_bu_target)
+        df_cafebiz = loc_tin_theo_target(df_cafebiz, ngay_chi_dinh, phien_loc, chay_bu=chay_bu_target)
+        df_mediastack = loc_tin_theo_target(df_mediastack, ngay_chi_dinh, phien_loc, chay_bu=chay_bu_target)
+        df_uae = loc_tin_theo_target(df_uae, ngay_chi_dinh, phien_loc, chay_bu=chay_bu_target)
+        # --build và --publish là hai process riêng; CSV phải phản ánh đúng
+        # tập tin đã lọc, nếu không publish sẽ đọc lại dữ liệu chưa lọc.
+        ghi_csv_da_loc({
+            "tin_trong_nuoc_rss_chuan.csv": df_trong_nuoc,
+            "timeline_cafef_loc_tin.csv": df_cafef,
+            "cafebiz_tin_moi.csv": df_cafebiz,
+            "tin_quoc_te_rss_chuan.csv": df_quoc_te,
+            "mediastack_tin_quoc_te.csv": df_mediastack,
+            "uae_tin_noi_bat.csv": df_uae,
+        })
+
+    if all(df is None or df.empty for df in
+           (df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack, df_uae)):
+        raise RuntimeError("Không thu thập được tin nào từ các nguồn; không ghi kho hoặc xuất PDF rỗng.")
+
     if args.build:
         print("\n✅ Đã lấy tin và tóm tắt AI xong, dữ liệu đã lưu vào các file CSV. "
               "Chạy `python main.py --publish` để xuất PDF và lưu kho lưu trữ.")
         return
 
-    dang_ban_tin(df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack, df_uae=df_uae)
+    dang_ban_tin(df_trong_nuoc, df_cafef, df_cafebiz, df_quoc_te, df_mediastack,
+                 df_uae=df_uae, ngay=ngay_chi_dinh, phien=phien_chi_dinh)
     print("\n🎉 HOÀN TẤT TOÀN BỘ QUY TRÌNH.")
 
 
