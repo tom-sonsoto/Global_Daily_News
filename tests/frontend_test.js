@@ -1731,6 +1731,132 @@ test("index.json: mọi ngày đều có tệp dữ liệu tương ứng", () =>
   idx.days.forEach((d) => assert.ok(fs.existsSync(path.join(DOCS, "data", d.date + ".json")), "thiếu " + d.date + ".json"));
 });
 
+/* --- 9. Market Clock: vanilla component --- */
+const marketClockScript = fs.readFileSync(path.join(DOCS, "market-clock.js"), "utf8");
+const marketClockCss = fs.readFileSync(path.join(DOCS, "market-clock.css"), "utf8");
+
+function chayMarketClock() {
+  const names = ["flag", "market", "offset", "live", "local-time", "local-date", "utc-label", "utc-time", "utc-date"];
+  const fields = {};
+  names.forEach((name) => {
+    fields[name] = {
+      textContent: "", attrs: {},
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+    };
+  });
+  const root = {
+    hidden: true, attrs: { "aria-label": "Market clocks" },
+    querySelector(sel) {
+      const m = /^\[data-clock="([^"]+)"\]$/.exec(sel);
+      return m ? fields[m[1]] || null : null;
+    },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+  };
+  const intervals = [];
+  let nextId = 1;
+  const window = {
+    Intl,
+    setInterval(fn, delay) {
+      const item = { id: nextId++, fn, delay, cleared: false };
+      intervals.push(item);
+      return item.id;
+    },
+    clearInterval(id) {
+      const item = intervals.find((x) => x.id === id);
+      if (item) item.cleared = true;
+    },
+  };
+  const document = {
+    readyState: "complete",
+    getElementById(id) { return id === "market-clock" ? root : null; },
+    addEventListener() {},
+  };
+  const sandbox = { window, document, Intl, Date, console };
+  vm.createContext(sandbox);
+  vm.runInContext(marketClockScript, sandbox);
+  return { api: window.DailyNewsMarketClock, root, fields, intervals };
+}
+
+test("Market Clock: config UAE/VN khai báo đúng IANA timezone, offset và cờ", () => {
+  const uae = MARKETS.markets.find((m) => m.id === "uae");
+  const vn = MARKETS.markets.find((m) => m.id === "vn");
+  assert.strictEqual(uae.timeZone, "Asia/Dubai");
+  assert.strictEqual(uae.utcOffset, "GMT+4");
+  assert.strictEqual(uae.flag, "assets/flags/ae.svg");
+  assert.strictEqual(vn.timeZone, "Asia/Ho_Chi_Minh");
+  assert.strictEqual(vn.utcOffset, "GMT+7");
+  assert.strictEqual(vn.flag, "assets/flags/vn.svg");
+  assert.strictEqual(vn.label.vi, "Việt Nam");
+});
+
+test("Market Clock: snapshot đồng bộ giờ/ngày UAE, Việt Nam và UTC theo VI/EN", () => {
+  const h = chayMarketClock();
+  const at = new Date("2026-12-23T20:03:05Z");
+  const uae = h.api.snapshot({ market: MARKETS.markets[0], lang: "en" }, at);
+  assert.strictEqual(uae.localTime, "00:03:05");
+  assert.strictEqual(uae.utcTime, "20:03:05");
+  assert.strictEqual(uae.utcLabel, "UTC · GMT+0");
+  assert.match(uae.localDate, /Thu/);
+  assert.match(uae.utcDate, /Wed/);
+  assert.strictEqual(uae.flag, "assets/flags/ae.svg");
+
+  const vn = h.api.snapshot({ market: MARKETS.markets[1], lang: "vi" }, at);
+  assert.strictEqual(vn.localTime, "03:03:05");
+  assert.strictEqual(vn.utcTime, "20:03:05");
+  assert.strictEqual(vn.marketName, "Việt Nam · TP. Hồ Chí Minh");
+  assert.match(vn.localDate, /Thứ Năm/);
+  assert.match(vn.utcDate, /Thứ Tư/);
+  assert.strictEqual(vn.liveLabel, "TRỰC TIẾP");
+  assert.strictEqual(vn.flag, "assets/flags/vn.svg");
+  h.api.destroy();
+});
+
+test("Market Clock: render ghi đúng trường, cờ và chỉ tạo một timer 1000ms", () => {
+  const h = chayMarketClock();
+  const at = new Date("2026-12-23T20:03:05Z");
+  h.api.update({ market: MARKETS.markets[0], lang: "en" }, at);
+  assert.strictEqual(h.root.hidden, false);
+  assert.strictEqual(h.fields["local-time"].textContent, "00:03:05");
+  assert.strictEqual(h.fields["utc-time"].textContent, "20:03:05");
+  assert.strictEqual(h.fields.flag.attrs.src, "assets/flags/ae.svg");
+  assert.strictEqual(h.fields["local-time"].attrs.datetime, at.toISOString());
+  h.api.update({ market: MARKETS.markets[1], lang: "vi" }, at);
+  assert.strictEqual(h.fields.market.textContent, "Việt Nam · TP. Hồ Chí Minh");
+  assert.strictEqual(h.fields["local-time"].textContent, "03:03:05");
+  assert.strictEqual(h.fields.flag.attrs.src, "assets/flags/vn.svg");
+  assert.strictEqual(h.intervals.length, 1, "đổi thị trường không được tạo thêm timer");
+  assert.strictEqual(h.intervals[0].delay, 1000);
+  h.api.destroy();
+  assert.strictEqual(h.intervals[0].cleared, true);
+});
+
+test("renderMarketBar(): truyền đúng thị trường và ngôn ngữ đang chọn cho clock", () => {
+  const s = sbThiTruong("vn", "vi");
+  let received = null;
+  s.window.DailyNewsMarketClock = { update(ctx) { received = ctx; } };
+  s.renderMarketBar(null);
+  assert.ok(received, "renderMarketBar chưa gọi clock");
+  assert.strictEqual(received.market.id, "vn");
+  assert.strictEqual(received.lang, "vi");
+});
+
+test("Market Clock: markup, palette Light/Dark, tabular-nums và responsive", () => {
+  assert.ok(/id="market-clock"/.test(html) && /data-clock="local-time"/.test(html) && /data-clock="utc-time"/.test(html));
+  assert.ok(/aria-live="off"/.test(html), "clock không được đọc mỗi giây qua aria-live");
+  assert.ok(/<script src="market-clock\.js"><\/script>/.test(html));
+  assert.ok(/<link rel="stylesheet" href="market-clock\.css">/.test(html));
+  const expected = { "mc-bg": "#F8FAFC", "mc-card": "#FFFFFF", "mc-border": "#E2E8F0", "mc-focus": "#E0F2FE", "mc-navy": "#0F172A", "mc-brand": "#1D4ED8" };
+  Object.keys(expected).forEach((name) => assert.strictEqual(token(name), expected[name], name + " sai palette Light"));
+  const dark = /:root\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/.exec(tokens);
+  assert.ok(dark && /--mc-secondary:\s*#94A3B8/.test(dark[1]), "thiếu UTC secondary Dark");
+  assert.ok(/font-variant-numeric:\s*tabular-nums/.test(marketClockCss));
+  assert.ok(/\.market-clock__pulse/.test(marketClockCss) && /prefers-reduced-motion:\s*reduce/.test(marketClockCss));
+  assert.ok(/@media \(max-width: 767px\)/.test(marketClockCss) && /@media \(max-width: 430px\)/.test(marketClockCss));
+  assert.ok(/border-left:\s*1px solid var\(--mc-border\)/.test(marketClockCss));
+});
+
 (async () => {
   for (const t2 of asyncTests) {
     await t2.fn();

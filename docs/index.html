@@ -1315,6 +1315,8 @@
     .story { break-inside: avoid; }
   }
 </style>
+<!-- Market Clock là component độc lập; tải sau component layer để override layout thị trường. -->
+<link rel="stylesheet" href="market-clock.css">
 </head>
 <body>
 <!-- Nền theo thị trường: nằm SAU nội dung (z-index âm), không nhận chuột, có lớp phủ để chữ luôn dễ đọc -->
@@ -1435,7 +1437,28 @@
 
   <!-- Chọn thị trường (UAE / Việt Nam / …): dựng từ config/markets.json -->
   <nav class="marketbar" id="marketbar" aria-label="Thị trường" hidden>
-    <div class="marketbar__inner" id="marketbarinner"></div>
+    <div class="marketbar__inner">
+      <div class="marketbar__markets" id="marketbarinner"></div>
+      <div class="market-clock" id="market-clock" role="group" aria-label="Market clocks" aria-live="off" hidden>
+        <div class="market-clock__primary">
+          <img class="market-clock__flag" data-clock="flag" src="assets/flags/ae.svg" alt="" width="20" height="10" decoding="async">
+          <div class="market-clock__market">
+            <div class="market-clock__meta">
+              <span class="market-clock__label" data-clock="market">UAE</span>
+              <span class="market-clock__offset num" data-clock="offset">GMT+4</span>
+              <span class="market-clock__live"><span class="market-clock__pulse" aria-hidden="true"></span><span data-clock="live">LIVE</span></span>
+            </div>
+            <time class="market-clock__time num" data-clock="local-time">--:--:--</time>
+            <div class="market-clock__date" data-clock="local-date">—</div>
+          </div>
+        </div>
+        <div class="market-clock__utc">
+          <div class="market-clock__utc-label" data-clock="utc-label">UTC · GMT+0</div>
+          <time class="market-clock__utc-time num" data-clock="utc-time">--:--:--</time>
+          <div class="market-clock__utc-date" data-clock="utc-date">—</div>
+        </div>
+      </div>
+    </div>
   </nav>
 
   <!-- Dải chỉ báo thị trường: số liệu thật lấy từ dữ liệu bản tin (xem tickerRow) -->
@@ -1491,6 +1514,7 @@
   </div>
 </footer>
 <noscript><p class="state">Trang này cần JavaScript để hiển thị và tìm kiếm bản tin. / This page needs JavaScript to display and search the bulletins.</p></noscript>
+<script src="market-clock.js"></script>
 <script>
 "use strict";
 
@@ -2199,6 +2223,9 @@ function renderMarketBar(data) {
   box.querySelectorAll(".mkt").forEach(function (a) {
     a.addEventListener("pointerenter", function () { prefetchMarketBg(a.getAttribute("data-market")); }, { once: true });
   });
+  if (window.DailyNewsMarketClock) {
+    window.DailyNewsMarketClock.update({ market: marketCfg(state.market), lang: state.lang });
+  }
   capNhatChieuCaoHeader();
 }
 

@@ -206,6 +206,18 @@
   --market-scrim:  0.6;           /* độ phủ màu nền lên ảnh (0.3–0.95): càng cao ảnh càng mờ, chữ càng rõ */
   --market-pos:    center;        /* vị trí cắt ảnh nền */
   --market-accent: transparent;   /* màu nhấn của thị trường đang chọn */
+
+  /* Market Clock: palette Light theo brief; component chỉ dùng các token này. */
+  --mc-bg:          #F8FAFC;
+  --mc-card:        #FFFFFF;
+  --mc-border:      #E2E8F0;
+  --mc-focus:       #E0F2FE;
+  --mc-navy:        #0F172A;
+  --mc-brand:       #1D4ED8;
+  --mc-secondary:   #64748B;   /* slate-500 cho UTC */
+  --mc-live:        #15803D;
+  --mc-pulse:       #16A34A;
+  --mc-pulse-ring:  rgba(22, 163, 74, 0.28);
 }
 
 /* ---------- Dark mode: selector do theme.js áp dụng ---------- */
@@ -264,4 +276,16 @@
     --shadow-md:  0 4px 12px rgba(0, 0, 0, 0.5);
     --shadow-lg:  0 16px 40px rgba(0, 0, 0, 0.6);
     --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.35);
+
+    /* Market Clock Dark: navy/slate, giữ UTC secondary và pulse xanh dịu. */
+    --mc-bg:          #0F172A;
+    --mc-card:        #1E293B;
+    --mc-border:      #334155;
+    --mc-focus:       #1E3A8A;
+    --mc-navy:        #F8FAFC;
+    --mc-brand:       #93C5FD;
+    --mc-secondary:   #94A3B8;   /* slate-400 trên nền tối */
+    --mc-live:        #4ADE80;
+    --mc-pulse:       #4ADE80;
+    --mc-pulse-ring:  rgba(74, 222, 128, 0.32);
 }
