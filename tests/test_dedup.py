@@ -108,6 +108,18 @@ def test_doc_lich_su_chi_lay_n_ngay_va_bo_qua_file_hong(tmp_path):
     assert len(ls) == 1 and "https://e.com/5" in ls.theo_canon          # 2 file cuối là 12-09 (hỏng) và 12-05
 
 
+def test_doc_lich_su_den_ngay_khong_dung_kho_tuong_lai(tmp_path):
+    _kho(tmp_path, [{"title": "Tin đã có trước target", "source": "Gulf News", "link": "https://e.com/truoc"}], ngay="2026-12-18")
+    _kho(tmp_path, [{"title": "Tin bị đặt nhầm ở ngày sau", "source": "Gulf News", "link": "https://e.com/sau"}], ngay="2026-12-19")
+
+    ls = dedup.doc_lich_su(thu_muc=str(tmp_path), den_ngay="2026-12-18")
+
+    assert "https://e.com/truoc" in ls.theo_canon
+    assert "https://e.com/sau" not in ls.theo_canon
+    # Không truyền den_ngay thì giữ hành vi đọc toàn kho như cũ.
+    assert "https://e.com/sau" in dedup.doc_lich_su(thu_muc=str(tmp_path)).theo_canon
+
+
 def test_doc_lich_su_thu_muc_khong_ton_tai():
     assert len(dedup.doc_lich_su(thu_muc="/khong/ton/tai")) == 0
 

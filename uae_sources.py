@@ -878,15 +878,19 @@ def thu_thap(
     bay_gio: Optional[datetime] = None,
     in_log: Callable[[str], None] = print,
     http_get_xml: Optional[HttpGet] = None,
+    den_ngay: Optional[str] = None,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
     """Thu thập tin từ các nguồn UAE đang ACTIVE. Trả về (tin_giữ_lại, sổ_loại, thống_kê).
 
     Không bao giờ ném lỗi ra ngoài vì một nguồn lỗi: lỗi được ghi vào thống kê và trạng thái nguồn.
+    Khi chạy bù, `den_ngay` (hoặc `NGAY_XUAT_BAN` trong env) phải là ngày target:
+    kho của các ngày sau không được dùng để loại tin của phiên đang bù.
     """
     import os
     from signal_filter import giu_theo_chinh_sach, phan_loai, tai_cau_hinh
 
     env = dict(os.environ) if env is None else env
+    den_ngay = den_ngay or str(env.get("NGAY_XUAT_BAN", "") or "").strip() or None
     http_get_mo = http_get
     bay_gio = bay_gio or datetime.now(timezone.utc)
     ds_nguon = nguon if nguon is not None else sr.tai_nguon()
@@ -1025,8 +1029,10 @@ def thu_thap(
         tk["trung_lo"] += 1
         ghi_loai(b["it"], f"{b['lop']}:{b['ly_do']}")
 
-    # 2) Đối chiếu kho các ngày gần nhất
-    ls = lich_su if lich_su is not None else dedup.doc_lich_su()
+    # 2) Đối chiếu kho các ngày gần nhất, nhưng không dùng file của ngày sau
+    # khi đang chạy bù một phiên lịch sử. Nếu không, tin đã bị đặt nhầm vào
+    # bản ngày sau sẽ làm phiên target bị rỗng và bị ghi nhầm là trùng kho.
+    ls = lich_su if lich_su is not None else dedup.doc_lich_su(den_ngay=den_ngay)
     chinh_sach_cap_nhat = any((s.params or {}).get("giu_ban_cap_nhat") for s, _ in cac_nguon)
     sau_kho: List[Dict[str, Any]] = []
     for it in giu:

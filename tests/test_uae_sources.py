@@ -242,6 +242,35 @@ def test_thu_thap_khong_lap_lai_bai_da_co_trong_kho(tmp_path):
     assert any(l["ly_do"].startswith("duplicate:da_co_trong_kho") for l in loai2)
 
 
+def test_thu_thap_kho_ngay_sau_khong_loai_tin_cua_target(tmp_path, monkeypatch):
+    monkeypatch.setattr(dedup, "DATA_DIR", str(tmp_path))
+    nguon = [s for s in nguon_thu() if s.source_id == "uae_gulf_news"]
+    env = {"NGAY_XUAT_BAN": "2026-12-19"}
+    http = http_gia({"gulfnews": (200, GN)})
+
+    # Lấy metadata mẫu trước, sau đó đặt chính tin đó vào kho ngày sau target.
+    dau_tien, _, _ = us.thu_thap(
+        env=env, http_get=http, nguon=nguon, lich_su=dedup.LichSu(),
+        duong_dan_trang_thai=str(tmp_path / "tt-dau.json"), bay_gio=BAY_GIO,
+        in_log=lambda *_: None,
+    )
+    target = next(i for i in dau_tien if "property transactions" in i["title"])
+    (tmp_path / "2026-12-20.json").write_text(json.dumps({
+        "date": "2026-12-20",
+        "sections": [{"id": "uae-news", "items": [target]}],
+    }), encoding="utf-8")
+
+    # Không truyền lich_su: collector phải tự đọc kho, nhưng chỉ đến target.
+    # Nếu đọc file 2026-12-20, tin này sẽ bị đánh duplicate và mất khỏi kết quả.
+    lai, loai, _ = us.thu_thap(
+        env=env, http_get=http, nguon=nguon,
+        duong_dan_trang_thai=str(tmp_path / "tt-sau.json"), bay_gio=BAY_GIO,
+        in_log=lambda *_: None,
+    )
+    assert target["story_id"] in {i["story_id"] for i in lai}
+    assert not any(x["link"] == target["link"] for x in loai)
+
+
 def test_mot_nguon_loi_khong_lam_hong_nguon_kia_va_ghi_trang_thai(tmp_path):
     items, _, tk = chay(tmp_path, gn=(403, {"error": "forbidden"}))
     assert tk["nguon"]["uae_gulf_news"]["trang_thai"] == "LOI" and "403" in tk["nguon"]["uae_gulf_news"]["loi"]
