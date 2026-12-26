@@ -1,0 +1,92 @@
+{
+  "kind": "uae_december_26_morning_english_summary_fix",
+  "applied_at": "2026-12-26T06:20:32+00:00",
+  "target": "docs/data/2026-12-26.json",
+  "source_workflow": "dich_bu_tieng_anh.yml",
+  "source_run_id": 51908248898,
+  "source_job_id": 160487294818,
+  "translation_commit": "b52e90842d2d31d14ad2b5a1cc600cd17c6c7986",
+  "scope": {
+    "story_ids": [
+      "e247:9254",
+      "e247:9257",
+      "gn:cb41e102-5a75-4876-b2fe-5e5afa113ed6",
+      "gn:d01efeaa-5074-42b4-84bd-b3a73c529686"
+    ],
+    "changed_item_count": 4,
+    "other_items_changed": 0,
+    "full_text_stored": false
+  },
+  "publisher_summaries_preserved_in": "review/uae_2026-12-26_morning_allowlist.json",
+  "provenance": "Gemini backfill generated new summaries; publisher descriptions were not relabeled as AI summaries.",
+  "changes": [
+    {
+      "id": "1b116b6bac70f6d9",
+      "story_id": "e247:9254",
+      "publisher_summary_en": "Travel agents, retailers and hotels report rising use, while some customers say the instalments became a financial burden",
+      "summary_en_before": "Travel agents, retailers and hotels report rising use, while some customers say the instalments became a financial burden",
+      "summary_en_after": "Travel agencies, retailers, and hotels report a surge in instalment payment usage. However, some consumers warn that these apps are becoming a significant financial burden.",
+      "summary_en_ai": true,
+      "summary_en_source": "gemini"
+    },
+    {
+      "id": "0aae04cd20829d58",
+      "story_id": "e247:9257",
+      "publisher_summary_en": "Health facilities can now submit requests for patients and companions, with six conditions on licences, companions and medical reports",
+      "summary_en_before": "Health facilities can now submit requests for patients and companions, with six conditions on licences, companions and medical reports",
+      "summary_en_after": "Healthcare facilities can now request leave certification for patients and companions. This service is subject to six specific requirements regarding licensing, companion status, and medical records.",
+      "summary_en_ai": true,
+      "summary_en_source": "gemini"
+    },
+    {
+      "id": "c11cfee6ed0a8bde",
+      "story_id": "gn:cb41e102-5a75-4876-b2fe-5e5afa113ed6",
+      "publisher_summary_en": "Finance Ministry rolls out feature with GCAA to cut buying steps and improve efficiency",
+      "summary_en_before": "Finance Ministry rolls out feature with GCAA to cut buying steps and improve efficiency",
+      "summary_en_after": "The Ministry of Finance and the General Civil Aviation Authority have introduced Punch-In to reduce procurement steps and improve overall operational efficiency.",
+      "summary_en_ai": true,
+      "summary_en_source": "gemini"
+    },
+    {
+      "id": "5f0616d6f55cf3ee",
+      "story_id": "gn:d01efeaa-5074-42b4-84bd-b3a73c529686",
+      "publisher_summary_en": "Ministry of Foreign Affairs pledges full support for measures to protect Kuwait's security",
+      "summary_en_before": "Ministry of Foreign Affairs pledges full support for measures to protect Kuwait's security",
+      "summary_en_after": "The UAE Ministry of Foreign Affairs expressed full support for all measures taken by Kuwait to safeguard its security and national stability.",
+      "summary_en_ai": true,
+      "summary_en_source": "gemini"
+    }
+  ],
+  "archive_before_sha256": "0a00c1d8f0b5ab1795cb17dee2848658110e7c99d6d7208015317825e2176691",
+  "archive_after_sha256": "8254c81729e0d49cdde86e2241a12a31a14154c07dc5c78c47204ed570215e88",
+  "preserve_days": {
+    "2026-12-23": "e74e638b940faa20eb9ca966b443867848267333996b75e7143c5fa9461311c5",
+    "2026-12-24": "8d3f190d234db6fe08494c59f53efe7f02d7c7f3c9daa5dae4ad3aff12042912",
+    "2026-12-25": "427e428158f4aeaf131761349f07ce570fb4d3ca42af3174337664a6c93e9981"
+  },
+  "pdfs": {
+    "docs/pdf/2026-12-26-sang.pdf": {
+      "sha256": "caefa615284c4cf9d2b5574e89b5616187f94cd3102ea726194791d6f926d064",
+      "bytes": 140063
+    },
+    "docs/pdf/2026-12-26-sang-en.pdf": {
+      "sha256": "a1c2381239afd8ee9c72696fabca7fca610fb1e8cac4662894a511c16ad5ab71",
+      "bytes": 116371
+    },
+    "docs/pdf/2026-12-26-sang-bi.pdf": {
+      "sha256": "76d170095c9fd47b3a58dbb17bca43fefbf19d3830b8bbb5a23c7dfeb52be6c2",
+      "bytes": 267788
+    }
+  },
+  "validation": {
+    "status": "passed",
+    "remaining_pending_translations": 0,
+    "python_tests": "358 passed",
+    "frontend_tests": "110 passed",
+    "chatbot_tests": "16 passed",
+    "archive_quality_errors": 0,
+    "preserved_days_verified": true,
+    "pdf_en_summaries_verified": true,
+    "pdf_bilingual_summaries_verified": true
+  }
+}

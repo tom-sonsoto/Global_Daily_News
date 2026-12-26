@@ -508,6 +508,27 @@ test("tóm tắt EN UAE chỉ hiển thị bản AI đã hoàn chỉnh", () => {
     "bản AI thiếu dấu cuối có thể được hoàn thiện mà không dùng mô tả nguồn");
 });
 
+test("bốn tin UAE 2026-12-26 đều hiển thị tóm tắt EN đã dịch", () => {
+  const day = JSON.parse(fs.readFileSync(path.join(DOCS, "data", "2026-12-26.json"), "utf8"));
+  const ids = new Set([
+    "gn:d01efeaa-5074-42b4-84bd-b3a73c529686",
+    "gn:cb41e102-5a75-4876-b2fe-5e5afa113ed6",
+    "e247:9254",
+    "e247:9257",
+  ]);
+  const stories = day.sections.flatMap((section) => section.items || [])
+    .filter((item) => ids.has(item.story_id));
+  assert.strictEqual(stories.length, 4, "phải có đủ bốn tin UAE được sửa");
+  for (const story of stories) {
+    assert.strictEqual(story.summary_en_ai, true, `${story.story_id} thiếu nhãn bản dịch AI`);
+    assert.strictEqual(story.summary_en_source, "gemini", `${story.story_id} sai nguồn tóm tắt`);
+    const out = sb.itemHtml(story, null, { lang: "en" });
+    assert.ok(out.includes(story.summary_en), `${story.story_id} thiếu tóm tắt EN`);
+    assert.ok(!out.includes("The English summary for this story is not ready yet"),
+      `${story.story_id} vẫn hiện thông báo chưa sẵn sàng`);
+  }
+});
+
 test("itemHtml() chống XSS và chặn link lạ", () => {
   const out = sb.itemHtml({ title: "<img src=x onerror=alert(1)>", summary: "<b>", link: "javascript:alert(1)" });
   assert.ok(!/<img/.test(out), "không escape tiêu đề");
