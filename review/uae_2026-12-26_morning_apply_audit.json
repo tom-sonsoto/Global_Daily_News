@@ -1,0 +1,91 @@
+{
+  "kind": "uae_december_26_morning_apply",
+  "mode": "apply",
+  "target": "docs/data/2026-12-26.json",
+  "edition": "sang",
+  "applied_at": "2026-12-26T05:58:31+00:00",
+  "added": [
+    {
+      "story_id": "gn:d01efeaa-5074-42b4-84bd-b3a73c529686",
+      "id": "5f0616d6f55cf3ee",
+      "published_at": "2026-12-25T18:48:18.993+00:00",
+      "time": "26/12/2026 01:48"
+    },
+    {
+      "story_id": "gn:cb41e102-5a75-4876-b2fe-5e5afa113ed6",
+      "id": "c11cfee6ed0a8bde",
+      "published_at": "2026-12-25T17:18:22.418+00:00",
+      "time": "26/12/2026 00:18"
+    },
+    {
+      "story_id": "e247:9254",
+      "id": "1b116b6bac70f6d9",
+      "published_at": "2026-12-25T22:09:00+00:00",
+      "time": "26/12/2026 05:09"
+    },
+    {
+      "story_id": "e247:9257",
+      "id": "0aae04cd20829d58",
+      "published_at": "2026-12-25T23:08:00+00:00",
+      "time": "26/12/2026 06:08"
+    }
+  ],
+  "old_item_count": 3,
+  "new_item_count": 7,
+  "old_items_preserved": true,
+  "other_sections_preserved": true,
+  "generated_at_preserved": "08:03 ngày 26/12/2026",
+  "before_sha256": "b2a945435454e749f7f0c98289abe170ae0db482ba7c60838392aa30bf9585bb",
+  "preserve_days": {
+    "2026-12-23": "e74e638b940faa20eb9ca966b443867848267333996b75e7143c5fa9461311c5",
+    "2026-12-24": "8d3f190d234db6fe08494c59f53efe7f02d7c7f3c9daa5dae4ad3aff12042912",
+    "2026-12-25": "427e428158f4aeaf131761349f07ce570fb4d3ca42af3174337664a6c93e9981"
+  },
+  "full_text_retrieved": true,
+  "full_text_stored": false,
+  "historical_review_reused": false,
+  "after_sha256": "0a00c1d8f0b5ab1795cb17dee2848658110e7c99d6d7208015317825e2176691",
+  "preserve_days_verified": true,
+  "schema_alignment": {
+    "published_date_removed_for_datetime_records": [
+      "e247:9254",
+      "e247:9257",
+      "gn:cb41e102-5a75-4876-b2fe-5e5afa113ed6",
+      "gn:d01efeaa-5074-42b4-84bd-b3a73c529686"
+    ],
+    "country_added": "UAE"
+  },
+  "validation": {
+    "status": "passed",
+    "old_items_preserved_exactly": true,
+    "other_sections_preserved_exactly": true,
+    "added_count": 4,
+    "uae_count": 7,
+    "day_count": 57,
+    "index_count": 57,
+    "selected_cross_day_duplicates": 0,
+    "pdf_data_old_items_preserved": true,
+    "pdf_data_added_per_language": 4,
+    "pdfs": {
+      "docs/pdf/2026-12-26-sang.pdf": {
+        "sha256": "0eaee1f190bffb97f3eab1f1cfb22175c5cd943cf8f97256228b33b95cc3f7e7",
+        "pages": 9,
+        "bytes": 140063
+      },
+      "docs/pdf/2026-12-26-sang-en.pdf": {
+        "sha256": "bff4d0eeda38dd57a1af47af2470aac64f854a86878017359f4c36a0826b862b",
+        "pages": 8,
+        "bytes": 115950
+      },
+      "docs/pdf/2026-12-26-sang-bi.pdf": {
+        "sha256": "a8757aef4685d87ddaf68635d699a48f39d07fd4267efc006ffd9b3e82bf88ea",
+        "pages": 17,
+        "bytes": 267370
+      }
+    },
+    "tests": {
+      "python": "358 passed",
+      "frontend": "109 passed"
+    }
+  }
+}
