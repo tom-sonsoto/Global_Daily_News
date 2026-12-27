@@ -30,8 +30,13 @@ jobs:
             echo '=== zip listing ==='
             unzip -l /tmp/gdn-original-job.zip
             echo "unzip_list_rc=$?"
-            unzip -p /tmp/gdn-original-job.zip > /tmp/gdn-original-job.log 2>/tmp/gdn-original-unzip-error.txt
-            echo "unzip_extract_rc=$?"
+            if file /tmp/gdn-original-job.zip | grep -q 'Zip archive'; then
+              unzip -p /tmp/gdn-original-job.zip > /tmp/gdn-original-job.log 2>/tmp/gdn-original-unzip-error.txt
+            else
+              cp /tmp/gdn-original-job.zip /tmp/gdn-original-job.log
+              echo 'response_is_plain_text=yes' > /tmp/gdn-original-unzip-error.txt
+            fi
+            echo "extract_rc=$?"
             cat /tmp/gdn-original-unzip-error.txt
             wc -c /tmp/gdn-original-job.log
             echo '=== log head ==='
