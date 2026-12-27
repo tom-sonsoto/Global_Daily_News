@@ -25,8 +25,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MEDIA_STACK_API_KEY: ${{ secrets.MEDIA_STACK_API_KEY }}
           NGAY_XUAT_BAN: "2026-12-27"
-          PHIEN: "chieu"
-          CHAY_BU: "false"
+          PHIEN: "sang"
+          CHAY_BU: "true"
         run: |
           set -o pipefail
           python -u main.py --build 2>&1 | tee /tmp/gdn-diagnostic-build.log
