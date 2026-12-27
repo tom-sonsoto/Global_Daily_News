@@ -19,7 +19,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          if gh api "repos/${{ github.repository }}/actions/jobs/161096963624/logs" -o /tmp/gdn-original-job.zip 2>/tmp/gdn-original-fetch-error.txt; then
+          if gh api "repos/${{ github.repository }}/actions/jobs/161096963624/logs" > /tmp/gdn-original-job.zip 2>/tmp/gdn-original-fetch-error.txt; then
             unzip -p /tmp/gdn-original-job.zip > /tmp/gdn-original-job.log
           else
             cat /tmp/gdn-original-fetch-error.txt > /tmp/gdn-original-job.log
