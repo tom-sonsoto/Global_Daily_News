@@ -4,46 +4,40 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: read
+  actions: read
   issues: write
 
 jobs:
   diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install dependencies
-        run: pip install -r requirements-dev.txt
-      - name: Run build with captured output
-        id: build
+      - name: Fetch original run 32 job log
+        id: fetch
         continue-on-error: true
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          MEDIA_STACK_API_KEY: ${{ secrets.MEDIA_STACK_API_KEY }}
-          NGAY_XUAT_BAN: "2026-12-27"
-          PHIEN: "sang"
-          CHAY_BU: "true"
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          python -u main.py --build 2>&1 | tee /tmp/gdn-diagnostic-build.log
-          exit "${PIPESTATUS[0]}"
-      - name: Send diagnostic log to issue 30
+          if gh api "repos/${{ github.repository }}/actions/jobs/161096963624/logs" -o /tmp/gdn-original-job.zip 2>/tmp/gdn-original-fetch-error.txt; then
+            unzip -p /tmp/gdn-original-job.zip > /tmp/gdn-original-job.log
+          else
+            cat /tmp/gdn-original-fetch-error.txt > /tmp/gdn-original-job.log
+            exit 1
+          fi
+      - name: Send original run 32 log to issue 30
         if: always()
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
             let log = '';
-            try { log = fs.readFileSync('/tmp/gdn-diagnostic-build.log', 'utf8'); }
-            catch (e) { log = 'No build log was captured: ' + e.message; }
+            try { log = fs.readFileSync('/tmp/gdn-original-job.log', 'utf8'); }
+            catch (e) { log = 'No original log was captured: ' + e.message; }
             const body = [
-              '**[Chẩn đoán tạm] Build trên nhánh Arena**',
+              '**[Chẩn đoán tạm] Log gốc run #32**',
               '',
-              `Run: https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              `Run diagnostic: https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
               '',
               '```text',
               log.slice(-50000),
