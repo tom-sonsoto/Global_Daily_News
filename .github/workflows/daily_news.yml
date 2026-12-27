@@ -1,218 +1,56 @@
-name: Bao cao tin tuc thi truong hang ngay
+name: Diagnostic build temporary
 
 on:
-  # cron-job.org van co the goi API; nut Run workflow co them chon ngay/phien.
-  workflow_dispatch:
-    inputs:
-      date:
-        description: "Ngay du lieu YYYY-MM-DD; de trong = slot da den lich gan nhat"
-        required: false
-        default: ""
-        type: string
-      edition:
-        description: "Phien can chay; auto = tu chon, chon ro de chay lai mot phien cu the"
-        required: false
-        type: choice
-        options: [auto, sang, chieu]
-        default: auto
-  # Lich du phong trong repo (UTC): 07:50 VN sang, 16:20 VN chieu.
-  # Job kiem-tra-phien bo qua slot da co trong kho de khong trung cron-job.org.
-  schedule:
-    - cron: "50 0 * * *"
-    - cron: "20 9 * * *"
+  workflow_dispatch: {}
 
-# Hai workflow xuat bu PDF/dich bu cung dung nhom nay de khong ghi docs/ cung luc.
-concurrency:
-  group: daily-news
-  cancel-in-progress: false
+permissions:
+  contents: read
+  issues: write
 
 jobs:
-  build-and-publish:
-    needs: kiem-tra-phien
-    if: needs.kiem-tra-phien.outputs.bo_qua != 'true'
+  diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write   # de luu ban tin vao kho (docs/data, docs/pdf)
-
+    timeout-minutes: 15
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Cai dat Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
-      - name: Cai dat thu vien he thong cho WeasyPrint + Font chu
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          sudo apt-get update
-          echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true" | sudo debconf-set-selections
-          sudo apt-get install -y \
-            libpango-1.0-0 libpangoft2-1.0-0 libpangocairo-1.0-0 \
-            ttf-mscorefonts-installer fonts-symbola
-          sudo fc-cache -f -v
-
-      - name: Cai dat thu vien Python
+      - name: Install dependencies
         run: pip install -r requirements-dev.txt
-
-      - name: Kiem thu (PDF, kho luu tru, quy trinh)
-        run: python -m pytest -q tests/
-
-      - name: Buoc 1 - Lay tin, tom tat AI (chua xuat PDF)
+      - name: Run build with captured output
+        id: build
+        continue-on-error: true
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MEDIA_STACK_API_KEY: ${{ secrets.MEDIA_STACK_API_KEY }}
-          NGAY_XUAT_BAN: ${{ needs.kiem-tra-phien.outputs.ngay }}
-          PHIEN: ${{ needs.kiem-tra-phien.outputs.phien }}
-          CHAY_BU: ${{ needs.kiem-tra-phien.outputs.chay_bu }}
-        run: python -u main.py --build
-
-      - name: Buoc 2 - Cho den dung 8h00 sang VN (01:00 UTC) - chi khi dang bat email
-        if: vars.ENABLE_EMAIL == 'true' && needs.kiem-tra-phien.outputs.phien == 'sang'
-        env:
-          NGAY_XUAT_BAN: ${{ needs.kiem-tra-phien.outputs.ngay }}
+          NGAY_XUAT_BAN: "2026-12-27"
+          PHIEN: "chieu"
+          CHAY_BU: "false"
         run: |
-          python3 -c "
-          import datetime, os, time
-          from zoneinfo import ZoneInfo
-          vn = ZoneInfo('Asia/Ho_Chi_Minh')
-          now = datetime.datetime.now(vn)
-          target = datetime.datetime.strptime(
-              os.environ['NGAY_XUAT_BAN'] + ' 08:00', '%Y-%m-%d %H:%M'
-          ).replace(tzinfo=vn)
-          wait_seconds = (target - now).total_seconds()
-          if wait_seconds > 0:
-              print(f'Cho {wait_seconds:.0f} giay de den dung 08:00 VN cua target...')
-              time.sleep(wait_seconds)
-          else:
-              print('Da den/qua 08:00 VN cua target -> gui email ngay.')
-          "
-
-      - name: Buoc 3 - Xuat PDF (Viet/Anh/Song ngu), luu kho luu tru, gui email (neu dang bat)
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
-          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-          RECIPIENT_EMAILS: ${{ secrets.RECIPIENT_EMAILS }}
-          ENABLE_EMAIL: ${{ vars.ENABLE_EMAIL }}
-          NGAY_XUAT_BAN: ${{ needs.kiem-tra-phien.outputs.ngay }}
-          PHIEN: ${{ needs.kiem-tra-phien.outputs.phien }}
-          CHAY_BU: ${{ needs.kiem-tra-phien.outputs.chay_bu }}
-        run: python -u main.py --publish
-
-      - name: Luu ban tin vao kho (commit docs/data + docs/pdf)
-        env:
-          NGAY_XUAT_BAN: ${{ needs.kiem-tra-phien.outputs.ngay }}
-          PHIEN: ${{ needs.kiem-tra-phien.outputs.phien }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mkdir -p docs/data docs/pdf
-          git add -f docs/data docs/pdf
-          if git diff --cached --quiet; then
-            echo "Khong co thay doi nao de luu."
-          else
-            # Nhãn commit phải lấy đúng target của run, không suy từ giờ commit.
-            git commit -m "Cap nhat ban tin ${NGAY_XUAT_BAN} (${PHIEN})"
-            git pull --rebase origin ${{ github.ref_name }}
-            git push origin HEAD:${{ github.ref_name }}
-          fi
-
-      - name: Luu PDF lam Artifact (ban sao du phong, khong bat buoc)
+          set -o pipefail
+          python -u main.py --build 2>&1 | tee /tmp/gdn-diagnostic-build.log
+          exit "${PIPESTATUS[0]}"
+      - name: Send diagnostic log to issue 30
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/github-script@v7
         with:
-          name: bao-cao-tin-tuc
-          path: |
-            *.pdf
-            docs/pdf/*.pdf
-          retention-days: 7
-
-  deploy-site:
-    needs: build-and-publish
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    # Buoc "Luu ban tin" o job tren push commit bang GITHUB_TOKEN... va push do TU KICH HOAT
-    # workflow "Trien khai web khi docs thay doi". Hai lan deploy Pages chay chong nhau nen
-    # mot lan bao "No artifacts named github-pages" (run 48030085533). Dung CHUNG nhom
-    # "pages" de moi lan trien khai xep hang, khong chay song song.
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    steps:
-      - name: Checkout (ban moi nhat, da gom ban tin vua luu)
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
-
-      - name: Cau hinh Pages
-        uses: actions/configure-pages@v5
-
-      - name: Dong goi thu muc docs
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: docs
-
-      - name: Trien khai len GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-
-      # deploy-pages doi khi bao "Fetching artifact metadata failed" du goi da upload xong
-      # (artifact chua kip hien trong API). Cho mot lat roi thu lai thay vi de run do.
-      - name: Cho goi trang hien ra
-        if: steps.deployment.outcome == 'failure'
-        run: sleep 20
-
-      - name: Trien khai len GitHub Pages (thu lai)
-        id: deployment2
-        if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-
-      - name: Cho goi trang hien ra (lan 2)
-        if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
-        run: sleep 40
-
-      - name: Trien khai len GitHub Pages (thu lai lan cuoi)
-        id: deployment3
-        if: steps.deployment.outcome == 'failure' && steps.deployment2.outcome == 'failure'
-        uses: actions/deploy-pages@v4
-
-  # Chạy trước build để chốt target và tránh lịch dự phòng trùng với cron-job.org.
-  # Job này chỉ dùng thư viện chuẩn và đọc kho, không gọi AI/mạng.
-  kiem-tra-phien:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      ngay: ${{ steps.kt.outputs.ngay }}
-      phien: ${{ steps.kt.outputs.phien }}
-      bo_qua: ${{ steps.kt.outputs.bo_qua }}
-      chay_bu: ${{ steps.kt.outputs.chay_bu }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      - name: Chon ngay/phien va kiem tra da xuat ban
-        id: kt
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
-          INPUT_DATE: ${{ inputs.date }}
-          INPUT_EDITION: ${{ inputs.edition }}
-        run: |
-          python3 tools/chon_ban_tin.py \
-            --event "$EVENT_NAME" \
-            --schedule "$SCHEDULE" \
-            --date "$INPUT_DATE" \
-            --edition "$INPUT_EDITION" \
-            --output "$GITHUB_OUTPUT"
+          script: |
+            const fs = require('fs');
+            let log = '';
+            try { log = fs.readFileSync('/tmp/gdn-diagnostic-build.log', 'utf8'); }
+            catch (e) { log = 'No build log was captured: ' + e.message; }
+            const body = [
+              '**[Chẩn đoán tạm] Build trên nhánh Arena**',
+              '',
+              `Run: https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              '',
+              '```text',
+              log.slice(-50000),
+              '```',
+            ].join('\n');
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: 30,
+              body,
+            });
