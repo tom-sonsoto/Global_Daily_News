@@ -18,6 +18,22 @@ GOC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, GOC)
 
 import pdf_report as pr  # noqa: E402
+from tools import soat_du_lieu as soat  # noqa: E402
+
+
+def _co_cau_tieng_viet(text):
+    """Nhận diện câu tiếng Việt, cho phép tên riêng/địa danh có ít dấu.
+
+    Giữ cùng ngưỡng với `tools.soat_du_lieu`: một tiêu đề EN như
+    “Sun Group develops 170m-tall Thủ Thiêm landmark” là hợp lệ, không phải
+    bản dịch chưa hoàn thành.
+    """
+    so_dau = soat.dem_dau_tieng_viet(text)
+    ty_le = soat.ty_le_tieng_viet(text)
+    return (
+        (so_dau >= soat.NGUONG_DAU_TUYET_DOI and ty_le > soat.NGUONG_DAU_TY_LE / 3)
+        or ty_le >= soat.NGUONG_DAU_TY_LE
+    )
 
 
 # ----------------------------------------------------------------------
@@ -71,8 +87,8 @@ def test_tach_noi_dung_viet_va_anh():
     tieu_de_en = [it["title"] for m in en["sections"] for it in m["items"]]
     assert "Lãi suất điều hành giảm" in tieu_de_vi
     assert "Policy interest rate cut" in tieu_de_en
-    # Không có tiêu đề tiếng Việt nào lọt vào báo cáo tiếng Anh
-    assert not [t for t in tieu_de_en if pr.co_tieng_viet(t)]
+    # Không có câu tiếng Việt nào lọt vào báo cáo tiếng Anh; tên riêng được giữ dấu.
+    assert not [t for t in tieu_de_en if _co_cau_tieng_viet(t)]
 
 
 def test_ban_anh_bo_qua_tin_chua_dich():
@@ -304,9 +320,19 @@ def test_du_lieu_that_trong_repo_van_xuat_duoc(tmp_path):
     for lang in ("vi", "en"):
         meta = pr.tao_pdf(goi, lang, str(tmp_path / f"{lang}.pdf"))
         assert meta["bytes"] > 1000
-    # Bản tiếng Anh của dữ liệu thật không đưa tiếng Việt vào (trừ phần từ tiếng Anh gốc)
+    # Bản tiếng Anh của dữ liệu thật không đưa câu tiếng Việt vào.
+    # Tên riêng/địa danh có dấu được xử lý bằng cùng ngưỡng của soát kho.
     bao_cao = pr.du_lieu_bao_cao(goi, "en")
-    assert all(not pr.co_tieng_viet(it["title"]) for m in bao_cao["sections"] for it in m["items"])
+    assert all(not _co_cau_tieng_viet(it["title"]) for m in bao_cao["sections"] for it in m["items"])
+
+
+def test_tieu_de_en_cho_phep_ten_rang_viet_nam():
+    tieu_de = "Sun Group develops 170m-tall Thủ Thiêm landmark"
+    assert not _co_cau_tieng_viet(tieu_de)
+    # Một câu tiếng Việt thật vẫn phải bị chặn, không chỉ vì có tên riêng.
+    assert _co_cau_tieng_viet(
+        "Công trình cao hơn 170m ở Thủ Thiêm đang được xây dựng với thiết kế 4 tòa tháp"
+    )
 
 
 # ----------------------------------------------------------------------
