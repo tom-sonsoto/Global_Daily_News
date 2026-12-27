@@ -287,6 +287,34 @@ def _doc_feed_an_toan(url, ten_nguon):
         return []
 
 
+def _map_tom_tat_ai(ket_qua_json):
+    """Đọc tóm tắt theo ID từ phản hồi Gemini, bỏ qua mục lỗi.
+
+    Gemini đôi khi trả về một danh sách `ket_qua` nhưng một mục thiếu
+    `tom_tat`, có ID dạng chuỗi hoặc không phải object.  Không được để một
+    mục như vậy làm sập toàn bộ bước build: chỉ giữ các tóm tắt hợp lệ và
+    để mã nguồn hiện tại điền fallback cho những bài còn lại.
+    """
+    if not isinstance(ket_qua_json, dict) or not isinstance(ket_qua_json.get("ket_qua"), list):
+        return {}
+    map_tom_tat = {}
+    for item in ket_qua_json["ket_qua"]:
+        if not isinstance(item, dict):
+            continue
+        raw_id = item.get("id", item.get("ID"))
+        if raw_id is None or isinstance(raw_id, bool):
+            continue
+        try:
+            tin_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        tom_tat = item.get("tom_tat")
+        if not isinstance(tom_tat, str) or not tom_tat.strip():
+            continue
+        map_tom_tat[tin_id] = tom_tat.strip()
+    return map_tom_tat
+
+
 def lay_tin_trong_nuoc():
     print("\n[1/5] Đang lấy tin trong nước (Google News RSS)...")
     nguon = {
@@ -345,8 +373,8 @@ TRẢ VỀ KẾT QUẢ BẮT BUỘC THEO ĐÚNG CẤU TRÚC JSON SAU (không ch�
 }
 """
     ket_qua_json = goi_gemini(prompt)
-    if ket_qua_json and "ket_qua" in ket_qua_json:
-        map_tom_tat = {item["id"]: item["tom_tat"] for item in ket_qua_json["ket_qua"]}
+    if isinstance(ket_qua_json, dict) and isinstance(ket_qua_json.get("ket_qua"), list):
+        map_tom_tat = _map_tom_tat_ai(ket_qua_json)
         for tin in danh_sach_tin:
             tin["Tóm tắt AI (Đã xác minh)"] = map_tom_tat.get(
                 tin["ID"], "Thông tin gốc không đủ cơ sở dữ liệu để tiến hành tóm tắt."
@@ -424,8 +452,8 @@ TRẢ VỀ KẾT QUẢ BẮT BUỘC THEO ĐÚNG CẤU TRÚC JSON SAU:
 }
 """
     ket_qua_json = goi_gemini(prompt)
-    if ket_qua_json and "ket_qua" in ket_qua_json:
-        map_tom_tat = {item["id"]: item["tom_tat"] for item in ket_qua_json["ket_qua"]}
+    if isinstance(ket_qua_json, dict) and isinstance(ket_qua_json.get("ket_qua"), list):
+        map_tom_tat = _map_tom_tat_ai(ket_qua_json)
         for tin in danh_sach_tin:
             tin["Tóm tắt AI"] = map_tom_tat.get(tin["ID"], "Thông tin gốc từ RSS không đủ cơ sở để tóm tắt.")
     else:
@@ -603,8 +631,8 @@ TRẢ VỀ JSON THUẦN (không markdown):
     print(f"  Đang tóm tắt {ten_nguon} với Gemini...")
     ket_qua = goi_gemini(prompt)
 
-    if ket_qua and "ket_qua" in ket_qua:
-        map_tt = {item["id"]: item["tom_tat"] for item in ket_qua["ket_qua"]}
+    if isinstance(ket_qua, dict) and isinstance(ket_qua.get("ket_qua"), list):
+        map_tt = _map_tom_tat_ai(ket_qua)
         df["Tóm tắt AI"] = df["ID"].map(map_tt).fillna("Không đủ dữ liệu để tóm tắt.")
     else:
         df["Tóm tắt AI"] = "Lỗi xử lý API."
