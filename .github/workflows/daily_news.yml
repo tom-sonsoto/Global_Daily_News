@@ -12,35 +12,52 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Fetch original run 32 job log
+      - name: Fetch original run 32 job log with diagnostics
         id: fetch
-        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -o pipefail
-          if gh api --allow-escape-sequences "repos/${{ github.repository }}/actions/jobs/161096963624/logs" > /tmp/gdn-original-job.zip 2>/tmp/gdn-original-fetch-error.txt; then
-            unzip -p /tmp/gdn-original-job.zip > /tmp/gdn-original-job.log
-          else
-            cat /tmp/gdn-original-fetch-error.txt > /tmp/gdn-original-job.log
-            exit 1
-          fi
+          set +e
+          {
+            echo '=== gh version ==='
+            gh --version
+            echo '=== download ==='
+            gh api --allow-escape-sequences "repos/${{ github.repository }}/actions/jobs/161096963624/logs" > /tmp/gdn-original-job.zip 2>/tmp/gdn-original-fetch-error.txt
+            echo "gh_rc=$?"
+            cat /tmp/gdn-original-fetch-error.txt
+            ls -l /tmp/gdn-original-job.zip
+            file /tmp/gdn-original-job.zip
+            echo '=== zip listing ==='
+            unzip -l /tmp/gdn-original-job.zip
+            echo "unzip_list_rc=$?"
+            unzip -p /tmp/gdn-original-job.zip > /tmp/gdn-original-job.log 2>/tmp/gdn-original-unzip-error.txt
+            echo "unzip_extract_rc=$?"
+            cat /tmp/gdn-original-unzip-error.txt
+            wc -c /tmp/gdn-original-job.log
+            echo '=== log head ==='
+            head -c 4000 /tmp/gdn-original-job.log
+          } > /tmp/gdn-original-debug.txt 2>&1
       - name: Send original run 32 log to issue 30
         if: always()
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
-            let log = '';
-            try { log = fs.readFileSync('/tmp/gdn-original-job.log', 'utf8'); }
-            catch (e) { log = 'No original log was captured: ' + e.message; }
+            const read = (path) => { try { return fs.readFileSync(path, 'utf8'); } catch (e) { return e.message; } };
+            const debug = read('/tmp/gdn-original-debug.txt');
+            const log = read('/tmp/gdn-original-job.log');
             const body = [
               '**[Chẩn đoán tạm] Log gốc run #32**',
               '',
               `Run diagnostic: https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
               '',
+              '### Debug',
               '```text',
-              log.slice(-50000),
+              debug.slice(-12000),
+              '```',
+              '### Job log',
+              '```text',
+              log.slice(-35000),
               '```',
             ].join('\n');
             await github.rest.issues.createComment({
